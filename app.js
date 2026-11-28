@@ -2267,7 +2267,7 @@ async function qupload() {
   if (document.hidden) { bgSync(); return; }
   qrun.active = true;
   try {
-    const r = await drain({ stop: () => document.hidden, onBatch: (b) => { qtally(b); qdraw(); } });
+    const r = await drain({ token: await queueToken(), stop: () => document.hidden, onBatch: (b) => { qtally(b); qdraw(); } });
     if (r.busy) qdraw(); // 백그라운드가 올리는 중 → 결과는 채널로 받음
   } catch {
     if (qrun.total) progress("잠시 연결이 끊겼어요", Math.min(qrun.done, qrun.total), qrun.total, "연결되면 이어서 올려요. 올릴 사진은 이 기기에 저장돼 있어요");

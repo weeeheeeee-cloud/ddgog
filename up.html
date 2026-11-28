@@ -421,9 +421,10 @@ async function upload() {
   if (document.hidden) { bgSync(); return; }
   run.active = true;
   try {
-    const r = await drain({ stop: () => document.hidden, onBatch: (b) => { tally(b); draw(); } });
+    const r = await drain({ token, stop: () => document.hidden, onBatch: (b) => { tally(b); draw(); } });
     if (r.busy) { draw(); } // 백그라운드가 올리는 중 → 결과는 알림으로 받음
   } catch (err) {
+    if (err?.status === 403) { run.active = false; showErr(err.message); return; } // 링크가 꺼짐: 계속 다시 시도하지 않음
     showErr("잠시 연결이 끊겼어요. 연결되면 이어서 올려요");
   } finally {
     run.active = false;

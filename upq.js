@@ -43,9 +43,9 @@ export async function call(token, body) {
       const r = await fetch(FN, { method: "POST", headers: { "content-type": "application/json", apikey: SUPABASE_ANON_KEY }, body: JSON.stringify({ token, ...body }) });
       const j = await r.json();
       if (r.status >= 500 && t < 3) { await sleep(1500 * (t + 1)); continue; }
-      if (!r.ok) throw new Error(j.error || "오류");
+      if (!r.ok) throw Object.assign(new Error(j.error || "오류"), { status: r.status });
       return j;
-    } catch (e) { if (t === 3) throw e; await sleep(1500 * (t + 1)); }
+    } catch (e) { if (t === 3 || e.status === 403) throw e; await sleep(1500 * (t + 1)); }
   }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -72,17 +72,35 @@ async function pool(items, limit, fn) {
    stop(): true 를 돌려주면 지금 묶음까지만 하고 멈춤 (화면이 꺼졌을 때, 시간이 다 됐을 때)
    onBatch({added, skipped, failed}): 한 묶음 끝날 때마다
    wait: true 면 다른 쪽(화면/백그라운드)이 올리는 중일 때 끝날 때까지 기다렸다가 이어서 (백그라운드용)
-   돌려주는 값: { added, skipped, failed, left, busy } — busy 면 다른 쪽이 올리는 중 */
-export async function drain({ stop = () => false, onBatch = () => {}, wait = false } = {}) {
+   돌려주는 값: { added, skipped, failed, left, busy } — busy 면 다른 쪽이 올리는 중
+   token: 지금 화면의 링크. 예전 링크(꺼졌거나 지워진 링크)로 저장된 사진이 있으면 이 링크로 옮겨서 올림
+          (예전에는 예전 링크 사진이 맨 앞에 막혀서 새 사진까지 계속 '연결이 끊겼어요'로 멈췄음) */
+export async function drain({ stop = () => false, onBatch = () => {}, wait = false, token: cur = null } = {}) {
   const run = async () => {
     const sum = { added: 0, skipped: 0, failed: 0 };
+    const dead = new Set(); // 이번에 "사용할 수 없는 링크"로 확인된 링크
     for (;;) {
       if (stop()) break;
-      const all = await qAll();
-      if (!all.length) break;
-      const token = all[0].token;
-      const next = all.filter((x) => x.token === token).slice(0, 10);
-      const { urls } = await call(token, { action: "sign", items: next.map((p) => ({ id: p.id })) });
+      let all = await qAll();
+      // 예전 링크 사진 → 지금 링크로 옮기기
+      if (cur && !dead.has(cur)) {
+        const old = all.filter((x) => dead.has(x.token));
+        for (const p of old) { p.token = cur; await qPut(p); }
+        if (old.length) all = await qAll();
+      }
+      // 지금 링크 사진 먼저, 쓸 수 없는 링크 사진은 건너뜀
+      const live = all.filter((x) => !dead.has(x.token));
+      if (!live.length) break;
+      const token = live.some((x) => x.token === cur) ? cur : live[0].token;
+      const next = live.filter((x) => x.token === token).slice(0, 10);
+      let urls;
+      try { ({ urls } = await call(token, { action: "sign", items: next.map((p) => ({ id: p.id })) })); }
+      catch (e) {
+        if (e.status !== 403) throw e;
+        dead.add(token);
+        if (token === cur) throw e; // 지금 링크 자체가 꺼짐 → 화면에 그대로 알림
+        continue;
+      }
       const ok = [], bad = [];
       await pool(next, 4, async (p) => {
         const u = urls.find((x) => x.id === p.id);
@@ -106,7 +124,7 @@ export async function drain({ stop = () => false, onBatch = () => {}, wait = fal
       onBatch(res);
       if (!ok.length && !bad.length) break; // 전부 실패(연결 끊김 등): 나중에 다시
     }
-    return { ...sum, left: (await qAll()).length };
+    return { ...sum, left: (await qAll()).filter((x) => !dead.has(x.token) || (cur && !dead.has(cur))).length };
   };
   const locks = (typeof navigator !== "undefined" && navigator.locks) || null;
   if (!locks) return run();
