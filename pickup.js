@@ -64,12 +64,12 @@ async function load() {
   if (ps.week >= mondayOf(kstToday())) {
     const has = new Set(ps.reqs.map((r) => r.dog_id));
     for (const d of ps.dogs) {
-      if (d.active && (d.fixed_days || []).length && !has.has(d.id))
+      if (d.active && d.kind !== "occasional" && (d.fixed_days || []).length && !has.has(d.id)) // 가끔(1회성) 아이는 고정 요일 없음
         ps.reqs.push({ dog_id: d.id, days: [...d.fixed_days].sort(), memo: null, day_added: {}, day_removed: {}, fixed: true });
     }
   }
 }
-const fixedText = (dog) => ((dog?.fixed_days || []).length ? [...dog.fixed_days].sort().map((d) => DOW[d]).join("·") : "");
+const fixedText = (dog) => (dog?.kind !== "occasional" && (dog?.fixed_days || []).length ? [...dog.fixed_days].sort().map((d) => DOW[d]).join("·") : "");
 // 픽드랍 동선 순서 (아이 관리 → 동선 순서에서 바꿈). 순서가 없는 아이는 맨 뒤 가나다순
 const byRoute = (a, b) => (a.dog.route_order ?? 9999) - (b.dog.route_order ?? 9999) || a.dog.name.localeCompare(b.dog.name, "ko");
 const dogById = (id) => ps.dogs.find((d) => d.id === id);
@@ -254,9 +254,11 @@ function openDog(id) {
     const kind = b.dataset.kind;
     if (kind === (dog.kind === "occasional" ? "occasional" : "regular")) return;
     $$("#pk-kind [data-kind]", ov).forEach((x) => x.classList.toggle("on", x === b));
-    const { error } = await C.sb.from("pd_dogs").update({ kind }).eq("id", dog.id);
+    // 가끔(1회성)으로 바꾸면 고정 요일도 지움 (고정으로 계속 뜨지 않게)
+    const upd = kind === "occasional" ? { kind, fixed_days: [] } : { kind };
+    const { error } = await C.sb.from("pd_dogs").update(upd).eq("id", dog.id);
     if (error) { toast("바꾸지 못했어요"); return; }
-    dog.kind = kind;
+    Object.assign(dog, upd);
     $(".pk-kind-msg", ov).textContent = kind === "occasional" ? "가끔(1회성)으로 바꿨어요" : "정기로 바꿨어요";
     draw();
   }));
@@ -558,7 +560,7 @@ function openDogForm(dog) {
     row.kind = $("#pk-kind .on", ov)?.dataset.kind || "regular";
     $$("[data-f]", ov).forEach((i) => (row[i.dataset.f] = i.value.trim() || null));
     if (!row.name) { toast("이름을 넣어 주세요"); return; }
-    row.fixed_days = $$("[data-fx].on", ov).map((b) => +b.dataset.fx).sort();
+    row.fixed_days = row.kind === "occasional" ? [] : $$("[data-fx].on", ov).map((b) => +b.dataset.fx).sort(); // 가끔(1회성)은 고정 요일 없음
     if (dog) row.active = $("[data-active]", ov).checked;
     const q = dog ? C.sb.from("pd_dogs").update(row).eq("id", dog.id).select().single() : C.sb.from("pd_dogs").insert(row).select().single();
     const { data, error } = await q;
