@@ -33,14 +33,14 @@ const svcOf = (b) => SVC_N.filter(([k]) => (k === "pickup" ? !!b.pickup : k === 
 function inItems(bookings) {
   return bookings.filter((b) => b.status !== "cancelled")
     .sort((a, b) => (a.in_time || "99").localeCompare(b.in_time || "99") || a.label.localeCompare(b.label, "ko"))
-    .map((b) => ({ ref: `in:${b.id}`, icon: "🐾", title: `입실 · ${b.label}`, sub: [b.kind === "K" ? "K 유치원생" : "H 호텔링", b.in_time, svcOf(b)].filter(Boolean).join(" · "), cls: "in" }));
+    .map((b) => ({ ref: `in:${b.id}`, icon: "🐾", title: `입실 · ${b.label}`, sub: [b.kind === "K" ? "K 유치원생" : "H 호텔링", b.in_time, svcOf(b)].filter(Boolean).join(" · "), paid: !!b.prepaid, cls: "in" }));
 }
 // 그날 자동 할 일
 function autoItems(bookings) {
   // 호텔링: 퇴실하는 날, 아이 이름 + 결제 금액만
   return bookings.filter((b) => b.status !== "cancelled")
     .sort((a, b) => a.label.localeCompare(b.label, "ko"))
-    .map((b) => ({ ref: `out:${b.id}`, icon: "🏨", title: `퇴실 · ${b.label}`, sub: "", money: won(b.total), cls: "out" }));
+    .map((b) => ({ ref: `out:${b.id}`, icon: "🏨", title: `퇴실 · ${b.label}`, sub: "", money: won(b.total), paid: !!b.prepaid, cls: "out" }));
 }
 
 // ---- 폰 알림 (보드에 새 할 일이 올라오면 다른 선생님 폰으로). 픽드랍 탭 알림과 같은 등록을 씀
@@ -192,7 +192,7 @@ export async function renderTasks(ctx) {
     return `<li class="tk-item ${it.cls} ${d ? "done" : ""}">
       <label class="tk-check"><input type="checkbox" data-tk="${i}" ${d ? "checked" : ""}><span class="tk-box"></span></label>
       <div class="tk-main"><b class="tk-name">${esc(name)}</b>${meta ? `<small class="tk-sub">${esc(meta)}</small>` : ""}</div>
-      ${it.money ? `<div class="tk-right"><b class="tk-money">${it.money}</b></div>` : ""}
+      ${it.money || it.paid ? `<div class="tk-right">${it.paid ? `<em class="tk-tag paid">💳 선결제</em>` : ""}${it.money ? `<b class="tk-money ${it.paid ? "paid" : ""}">${it.money}</b>` : ""}</div>` : ""}
       ${it.cls === "manual" ? `<button class="tk-del" data-del="${i}" aria-label="지우기">×</button>` : ""}
     </li>`;
   }
