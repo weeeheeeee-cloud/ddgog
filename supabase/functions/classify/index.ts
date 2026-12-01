@@ -78,7 +78,7 @@ The photos are sent to each dog's owner, so decide which dogs this photo should 
 In the reply, "MAIN dogs" means exactly these dogs that are properly shown.
 
 Reply with JSON only, no other text. Write "face" FIRST, before deciding:
-{"face":"<한국어 40자 이내: 주인공 강아지의 얼굴형 — 윤곽, 주둥이 길이·폭, 눈 크기·간격. 얼굴이 안 보이면 '얼굴 안 보임'>","dogs":[<reference numbers of MAIN dogs>],"sure":[<numbers from "dogs" you are confident about>],"new_dog":true|false,"unknown_main":<number>,"confidence":"high"|"low","rotate":0|90|180|270,"note":"<한국어 30자 이내: 판단 근거>"}
+{"face":"<한국어 40자 이내: 주인공 강아지의 얼굴형 — 윤곽, 주둥이 길이·폭, 눈 크기·간격. 얼굴이 안 보이면 '얼굴 안 보임'>","dogs":[<reference numbers of MAIN dogs>],"sure":[<numbers from "dogs" you are confident about>],"new_dog":true|false,"unknown_main":<number>,"fitness":true|false,"confidence":"high"|"low","rotate":0|90|180|270,"note":"<한국어 30자 이내: 판단 근거>"}
 Keep "note" very short (under 30 Korean characters).
 - "dogs": the known dogs properly shown in the new photo (one or several; [] if none). When a dog plausibly fits
   one or more known dogs (same breed type, coat colour, size and build), give your best guess among them using
@@ -91,6 +91,8 @@ Keep "note" very short (under 30 Korean characters).
   List in "sure" only the ones you are confident about. Judge each dog separately: an unclear second dog does NOT
   make you unsure about a dog you recognize.
 - "unknown_main": how many properly shown dogs match none of the known dogs.
+- "fitness": true only when the main dog is doing a fitness exercise: standing or balancing on fitness equipment
+  (balance disc/donut, peanut ball, wobble board, balance pads, platform/stool, cavaletti poles) usually guided by staff. Otherwise false.
 - "new_dog": true if the photo has exactly one MAIN dog and you are fairly sure it is none of the
   known dogs (e.g. clearly different coat color, size or breed type), even if its face is hidden.
   Then "dogs" must be []. Do not set it when the dog could plausibly be one of the known dogs.
@@ -153,11 +155,11 @@ async function download(supa: Supa, bucket: string, path: string) {
 
 // ---- 2차 저장: 오늘 명단 아이로 넣거나, 그래도 없으면 명단 밖 아이인지 확인해서 '명단에 없는 아이' 칸으로
 type P2Photo = { id: string; day: string; thumb_path: string; vec: unknown };
-async function savePass2(supa: Supa, photo: P2Photo, ids: string[], sure: string[], note: string, onRoll: Set<string>, notDogs: string[]) {
+async function savePass2(supa: Supa, photo: P2Photo, ids: string[], sure: string[], note: string, onRoll: Set<string>, notDogs: string[], fitness = false) {
   if (ids.length) {
     const allSure = ids.every((id) => sure.includes(id));
     await supa.from("photos").update({
-      dog_ids: ids, status: "done", confidence: allSure ? "high" : "low", pass2: true, offroster: null,
+      dog_ids: ids, status: "done", confidence: allSure ? "high" : "low", pass2: true, offroster: null, fitness,
       ai_note: `2차: ${note}`.slice(0, 200), claimed_at: null,
     }).eq("id", photo.id).neq("status", "done").or("confidence.is.null,confidence.neq.manual");
     return json({ status: "done", dog_ids: ids, pass2: true });
@@ -210,7 +212,7 @@ async function savePass2(supa: Supa, photo: P2Photo, ids: string[], sure: string
     }
   } catch (e) { console.error("offroster", String(e)); }
   await supa.from("photos").update({
-    dog_ids: [], status: "review", confidence: "low", pass2: true, offroster: off?.id ?? null, claimed_at: null,
+    dog_ids: [], status: "review", confidence: "low", pass2: true, offroster: off?.id ?? null, claimed_at: null, fitness,
     ai_note: (off ? `명단에 없는 ${off.name}${off.breed ? ` ${off.breed}` : ""} 같아요. 오늘 왔으면 명단에 넣어 주세요` : `2차에서도 못 찾음${note ? `: ${note}` : ""}`).slice(0, 200),
   }).eq("id", photo.id).neq("status", "done").or("confidence.is.null,confidence.neq.manual");
   return json({ status: "review", offroster: off?.id ?? null, pass2: true });
@@ -426,7 +428,7 @@ Deno.serve(async (req) => {
     const sureNums: number[] = Array.isArray(parsed.sure) ? parsed.sure.map(Number) : (parsed.confidence === "high" ? nums : []);
     const sure = [...new Set(sureNums.filter((n) => n >= 1 && n <= cand.length).map((n) => cand[n - 1].id))];
     const rot = [0, 90, 180, 270].includes(Number(parsed.rotate)) ? Number(parsed.rotate) : 0;
-    if (pass2) return await savePass2(supa, photo, ids, sure, typeof parsed.note === "string" ? parsed.note : "", onRoll, notDogs);
+    if (pass2) return await savePass2(supa, photo, ids, sure, typeof parsed.note === "string" ? parsed.note : "", onRoll, notDogs, parsed.fitness === true);
     return json({ preview: true, today: true, dog_ids: ids, sure, note: typeof parsed.note === "string" ? parsed.note.slice(0, 200) : null, rotation: rot, new_dog: parsed.new_dog === true });
   }
   // 한 번에 보내는 대표 사진은 최대 MAX_REF_IMAGES장 (요금이 비싸지는 길이를 넘지 않도록).
@@ -683,7 +685,7 @@ Deno.serve(async (req) => {
 
     const dropNote = dropped.length ? `1차 보류(후보: ${dropped.join(", ")})${note ? ` ${note}` : ""}` : null;
     await supa.from("photos").update({
-      pass2: false, offroster: null,
+      pass2: false, offroster: null, fitness: parsed.fitness === true,
       dog_ids: ids,
       confidence: allSure ? "high" : "low",
       ai_note: (isNew ? `처음 보는 아이${note ? `: ${note}` : ""}` : (dropNote ?? note ?? "")).slice(0, 200) || null,
