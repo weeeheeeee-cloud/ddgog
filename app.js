@@ -1072,7 +1072,8 @@ async function selAction(kind) {
   for (const p of photos) {
     const before = { status: p.status, ids: [...p.dog_ids], conf: p.confidence };
     let ids = from ? p.dog_ids.filter((d) => d !== from.id) : [];
-    if (to) ids = [...new Set([...ids, to.id])];
+    // 직원이 다른 아이로 옮기면 그 아이 사진으로만 둠 (AI가 같이 넣어 둔 다른 아이 폴더에서도 모두 빠짐)
+    if (to) ids = [to.id];
     const not = from && !to ? [...new Set([...(p.not_dogs || []), from.id])] : (p.not_dogs || []);
     const upd = ids.length ? { dog_ids: ids, status: "done", confidence: "manual", not_dogs: not }
       : { dog_ids: [], status: "review", confidence: null, not_dogs: not, ai_note: from ? `${from.name}에서 뺌` : null };
@@ -1873,8 +1874,8 @@ async function openRefPicker(dog) {
         let blob = await fetch(full(p.path)).then((r) => r.blob());
         if (p.rotation) blob = await rotateBlob(blob, p.rotation);
         n += await addRefs(dog, [blob]);
-        // 그 사진도 이 아이로 (다른 아이가 같이 있으면 그대로 두고 더함)
-        const ids = [...new Set([...(isOpen(p) ? [] : p.dog_ids), dog.id])];
+        // 그 사진은 이 아이 사진으로만 (AI가 같이 넣어 둔 다른 아이 폴더에서는 빠짐)
+        const ids = [dog.id];
         const upd = { dog_ids: ids, status: "done", confidence: "manual", ai_note: "대표 사진으로 고름", not_dogs: (p.not_dogs || []).filter((x) => x !== dog.id) };
         await sb.from("photos").update(upd).eq("id", p.id);
         Object.assign(p, upd);
