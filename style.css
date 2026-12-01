@@ -1497,3 +1497,4 @@ input, select, textarea { max-width: 100%; min-width: 0; }
 /* 요약 줄: 분류 안 된 사진으로 바로 가기 */
 .warn-btn{background:#fff1e6;color:#c2410c;border:1px solid #fdba74}
 .warn-btn b{font-weight:800}
+.dog-group.offroster { border-style: dashed; border-color: #f59e0b; background: #fff7ed; }

@@ -94,6 +94,44 @@ function hamming(a: string | null, b: string | null) {
   return d;
 }
 
+// 연속 촬영 묶음: 같은 선생님이 25초 안에 찍은 사진들. 그 안의 확실한 사진(직원 확인·AI 확실)이 모두 같은 아이면
+// 보류된 사진도 그 아이로 넣음. 앞뒤 양쪽에 확실한 사진이 있으면 '확실', 한쪽만 있으면 '확인 필요'(노란 표시)
+type Ph = { id: string; uploaded_by: string | null; source: string | null; taken_at: string | null; status: string; dog_ids: string[]; confidence: string | null; ai_note: string | null; pass2: boolean; not_dogs: string[]; created_at: string };
+// deno-lint-ignore no-explicit-any
+async function propagateBursts(admin: any, day: string): Promise<number> {
+  const all: Ph[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data } = await admin.from("photos").select("id, uploaded_by, source, taken_at, status, dog_ids, confidence, ai_note, pass2, not_dogs, created_at")
+      .eq("day", day).eq("practice", false).not("taken_at", "is", null).order("taken_at").range(from, from + 999);
+    all.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  const W = 25_000;
+  const cutoff = Date.now() - 60_000;
+  const who = (p: Ph) => p.uploaded_by ?? `src:${p.source ?? ""}`;
+  const isAnchor = (p: Ph) => p.status === "done" && p.dog_ids.length > 0 &&
+    (p.confidence === "manual" || (p.confidence === "high" && !/^연속 촬영/.test(p.ai_note ?? "")));
+  let n = 0;
+  for (const t of all) {
+    if (t.status !== "review" || t.pass2 || t.confidence === "manual" || (t.not_dogs ?? []).length || +new Date(t.created_at) > cutoff) continue;
+    const tt = +new Date(t.taken_at!);
+    const near = all.filter((p) => p.id !== t.id && who(p) === who(t) && Math.abs(+new Date(p.taken_at!) - tt) <= W && p.status === "done" && p.dog_ids.length);
+    const anchors = near.filter(isAnchor);
+    if (!anchors.length) continue;
+    const key = (p: Ph) => [...p.dog_ids].sort().join(",");
+    const k0 = key(anchors[0]);
+    if (!near.every((p) => key(p) === k0)) continue; // 묶음 안에 다른 아이가 섞여 있으면 넣지 않음
+    const before = anchors.some((p) => +new Date(p.taken_at!) < tt), after = anchors.some((p) => +new Date(p.taken_at!) > tt);
+    const ids = anchors[0].dog_ids;
+    const { error } = await admin.from("photos").update({
+      dog_ids: ids, status: "done", confidence: before && after ? "high" : "low", pass2: true, offroster: null, claimed_at: null,
+      ai_note: before && after ? "연속 촬영: 앞뒤 사진과 같은 아이" : "연속 촬영: 바로 옆 사진과 같은 아이",
+    }).eq("id", t.id).eq("status", "review");
+    if (!error) { t.status = "done"; t.dog_ids = ids; t.confidence = before && after ? "high" : "low"; t.ai_note = "연속 촬영"; n++; }
+  }
+  return n;
+}
+
 Deno.serve(async (req) => {
   const admin = createClient(URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const { data: k } = await admin.from("internal_keys").select("key").eq("name", "worker").single();
@@ -146,6 +184,44 @@ Deno.serve(async (req) => {
       await admin.from("photos").update({ status: "pending", claimed_at: null }).in("id", sibs);
     }));
   }
+  // ---- 2차: 1차(확실한 것만 넣기)가 다 끝난 뒤, 보류한 사진을 자동으로 다시 넣음 (명단이 있는 날만)
+  //  ① 연속 촬영(피트니스처럼 한 아이를 4~5장 연달아): 같은 선생님이 25초 안에 찍은 사진 중 확실한 사진이 모두 같은 아이면 그 아이로 (AI 비용 없음)
+  //  ② 남은 사진: 명단·유치원 명단 DB·DB 대표 사진·오늘 이미 분류된 사진을 기준으로 AI가 한 번 더 (classify pass2)
+  //  ③ 그래도 없으면 명단 밖 아이인지 확인 → '명단에 없는 아이' 칸으로
+  let p2 = 0, burst = 0;
+  const { count: hasRoll } = await admin.from("assignments").select("dog_id", { count: "exact", head: true }).eq("day", day);
+  const { count: waitingNow } = await admin.from("photos").select("id", { count: "exact", head: true }).eq("day", day).in("status", ["pending", "working"]);
+  if (hasRoll && !waitingNow && Date.now() - started < 100_000) {
+    // 직원이 뺀 사진은 2차 대상이 아님 (그대로 둠)
+    await admin.from("photos").update({ pass2: true }).eq("day", day).eq("status", "review").eq("pass2", false)
+      .or("confidence.eq.manual,ai_note.like.직원*,ai_note.like.*에서*뺌,not_dogs.neq.{}");
+    burst += await propagateBursts(admin, day);
+    const cutoff = new Date(Date.now() - 60_000).toISOString();
+    const { data: todo } = await admin.from("photos").select("id").eq("day", day).eq("practice", false).eq("status", "review")
+      .eq("pass2", false).lt("created_at", cutoff).order("taken_at", { ascending: true, nullsFirst: false }).limit(60);
+    const list = todo ?? [];
+    for (let i = 0; i < list.length && Date.now() - started < 105_000; i += 6) {
+      await Promise.all(list.slice(i, i + 6).map(async ({ id }) => {
+        // 앞 묶음에서 연속 촬영으로 이미 넣었으면 건너뜀
+        const { data: cur } = await admin.from("photos").select("status, pass2").eq("id", id).single();
+        if (!cur || cur.status !== "review" || cur.pass2) return;
+        let ok = false;
+        for (let t = 0; t < 2 && !ok; t++) {
+          const r = await fetch(`${URL}/functions/v1/classify`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-worker-key": k.key, apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "" },
+            body: JSON.stringify({ photo_id: id, pass2: true }),
+          });
+          ok = r.ok;
+          if (!ok) await new Promise((s) => setTimeout(s, 3000));
+        }
+        // 계속 실패하면 같은 사진에 비용이 반복되지 않게 2차 끝으로 표시
+        if (!ok) await admin.from("photos").update({ pass2: true }).eq("id", id).eq("status", "review");
+        p2++;
+      }));
+      burst += await propagateBursts(admin, day);
+    }
+  }
   // 방향 확인: 최근 3일 분류된 사진 중 아직 방향을 확인하지 않은 것 (직원이 직접 돌린 사진은 rotation_checked=true 라 제외)
   //  · 작은 사진 한 장을 가벼운 모델에게 보여 '똑바로인가'만 확인 → 돌려야 한다고 나온 사진만 4방향 비교로 한 번 더, 둘 다 같을 때만 돌림
   //  · 확실하지 않으면 지금 방향을 그대로 둠
@@ -187,5 +263,5 @@ Deno.serve(async (req) => {
       }
     }));
   }
-  return json({ day, done, copied, failed, checked, rotated });
+  return json({ day, done, copied, failed, p2, burst, checked, rotated });
 });

@@ -478,7 +478,7 @@ async function loadPhotos() {
   const all = [];
   for (let from = 0; ; from += 1000) {
     const { data } = await sb.from("photos")
-      .select("id, path, thumb_path, dog_ids, status, ai_note, confidence, created_at, taken_at, phash, sharp, rotation, not_dogs, rotation_checked")
+      .select("id, path, thumb_path, dog_ids, status, ai_note, confidence, created_at, taken_at, phash, sharp, rotation, not_dogs, rotation_checked, pass2, offroster")
       .eq("day", state.day).eq("practice", !!state.practice).order("created_at").range(from, from + 999);
     all.push(...(data || []));
     if (!data || data.length < 1000) break;
@@ -677,7 +677,13 @@ async function renderPhotos() {
   renderFind();
   const P = state.photos;
   const done = P.filter((p) => p.status === "done");
-  const unsorted = P.filter((p) => p.status === "review" || p.status === "error");
+  // 명단에 없는 아이로 보이는 사진은 따로 모음 (그 아이가 오늘 왔으면 명단에 넣고 한 번에 넣기)
+  const offPhotos = P.filter((p) => p.status === "review" && p.offroster && dogById(p.offroster) && !state.attendance.has(p.offroster));
+  const offSet = new Set(offPhotos.map((p) => p.id));
+  const unsorted = P.filter((p) => (p.status === "review" || p.status === "error") && !offSet.has(p.id));
+  const waitP2 = unsorted.filter((p) => p.status === "review" && !p.pass2 && p.confidence !== "manual" && !(p.not_dogs || []).length).length;
+  const offBy = new Map();
+  for (const p of offPhotos) { if (!offBy.has(p.offroster)) offBy.set(p.offroster, []); offBy.get(p.offroster).push(p); }
   const pending = P.filter((p) => p.status === "pending" || p.status === "working");
   const skipped = P.filter((p) => p.status === "skip");
 
@@ -722,7 +728,7 @@ async function renderPhotos() {
 
   await loadClusters(unsorted);
   const thumb = await signed("photos", P.map((p) => p.thumb_path));
-  const ref = await signed("refs", dogIds.map((id) => dogById(id)?.ref_path));
+  const ref = await signed("refs", [...dogIds, ...offBy.keys()].map((id) => dogById(id)?.ref_path));
   const covers = new Set(dogIds.map(coverOf).filter(Boolean));
   const fresh = new Set(dogIds.flatMap((id) => newPhotos(id).map((p) => p.id)));
   const img = (p) => `<img loading="lazy" src="${thumb(p.thumb_path)}" data-photo="${p.id}" class="${fresh.has(p.id) ? "fresh " : ""}${covers.has(p.id) ? "cover " : ""}rot${p.rotation || 0}${p.status === "done" && p.confidence === "low" ? " unsure" : ""}${state.sel?.ids.has(p.id) ? " picked" : ""}" alt=""${p.status === "done" && p.confidence === "low" ? ' title="AI가 확신하지 못한 사진 — 확인해 주세요"' : ""}>`;
@@ -752,9 +758,20 @@ async function renderPhotos() {
         ${state.busy ? "" : `<button id="skip-all" class="btn ghost sm">전체 아이로 다시 분류</button>`}</div>
       ${state.showSkipped ? `<div class="grid">${skipped.map(img).join("")}</div>` : ""}
     </div>` : "") +
+  [...offBy.entries()].map(([id, ps]) => {
+    const dog = dogById(id);
+    return `<div class="dog-group offroster" data-list="off:${id}">
+      <div class="dog-head">
+        ${dog.ref_path ? `<img class="avatar" src="${ref(dog.ref_path)}" alt="">` : `<span class="avatar q">!</span>`}
+        <div class="grow"><b>명단에 없는 아이: ${esc(dog.name)}${breedTag(dog)} ${ps.length}장</b><small class="muted">오늘 명단에는 없는데 이 아이와 닮은 사진이에요. 오늘 왔으면 아래 버튼을 눌러 주세요</small></div>
+        <button class="btn primary sm" data-offadd="${id}" ${state.day !== kstToday() && !state.attendance.size ? "disabled" : ""}>오늘 명단에 넣고 ${ps.length}장 넣기</button>
+      </div>
+      <div class="grid">${ps.map(img).join("")}</div>
+    </div>`;
+  }).join("") +
   (unsorted.length ? `<div class="dog-group unsorted" data-list="unsorted">
       <div class="dog-head"><span class="avatar q">?</span>
-        <div class="grow"><b>모르는 아이·분류 안 된 사진 ${unsorted.length}장</b><small class="muted">처음 보는 아이, 뺀 사진, AI가 확신하지 못한 사진을 한곳에 모았어요. 비슷한 사진끼리 묶어 두었으니 묶음째 선택해서 한 번에 넣을 수 있어요</small></div>
+        <div class="grow"><b>모르는 아이·분류 안 된 사진 ${unsorted.length}장</b><small class="muted">${waitP2 ? `AI가 확실한 사진부터 넣었어요. 남은 ${waitP2}장은 오늘 분류된 사진·연속 촬영을 기준으로 자동으로 한 번 더 넣는 중이에요. ` : ""}처음 보는 아이, 뺀 사진, AI가 확신하지 못한 사진을 한곳에 모았어요. 비슷한 사진끼리 묶어 두었으니 묶음째 선택해서 한 번에 넣을 수 있어요</small></div>
         ${selBtn("unsorted")}<button id="redo-roll" class="btn ghost sm" ${state.busy ? "disabled" : ""} title="${state.busy ? "지금 사진을 분류하는 중이에요. 끝나면 누를 수 있어요" : "명단에 아이를 추가한 뒤 누르면, 분류 안 된 사진을 지금 명단으로 처음부터 다시 분류해요"}">🔄 지금 명단으로 다시 분류</button><button id="reclassify" class="btn ghost sm" ${state.busy ? "disabled" : ""} title="${state.busy ? "지금 사진을 분류하는 중이에요. 끝나면 누를 수 있어요" : "DB 대표 사진 대신 오늘 직원이 확인한 사진(같은 옷·미용)과 비교해서 다시 분류해요"}">재검수 (오늘 사진 기준)${state.busy ? " · 분류 중…" : ""}</button><button id="save-unsorted" class="btn ghost sm">📥 다운로드</button></div>
       <div class="tile-size">사진 크기
         ${[["s", "작게"], ["m", "보통"], ["l", "크게"], ["xl", "아주 크게"]].map(([k, t]) => `<button class="btn ${state.tileSize === k ? "primary" : "ghost"} mini" data-tile="${k}">${t}</button>`).join("")}
@@ -775,6 +792,20 @@ async function renderPhotos() {
   }));
   lists.set("unsorted", burstGroups(unsortedClusters(unsorted).flat()).map((g) => g.rep.id));
   lists.set("skipped", skipped.map((p) => p.id));
+  for (const [id, ps] of offBy) lists.set(`off:${id}`, ps.map((p) => p.id));
+  $$("[data-offadd]", box).forEach((b) => b.addEventListener("click", async () => {
+    const id = b.dataset.offadd, dog = dogById(id), ps = offBy.get(id) || [];
+    if (!confirm(`${dog?.name || ""}을(를) 오늘 명단에 넣고, 이 아이로 보이는 사진 ${ps.length}장을 넣을까요?`)) return;
+    b.disabled = true;
+    const { error } = await sb.from("assignments").upsert({ day: state.day, dog_id: id }, { onConflict: "day,dog_id", ignoreDuplicates: true });
+    if (error) { toast("명단에 넣지 못했어요. 다시 눌러 주세요"); b.disabled = false; return; }
+    const ids = ps.map((p) => p.id);
+    for (let i = 0; i < ids.length; i += 200) await sb.from("photos").update({ dog_ids: [id], status: "done", confidence: "manual", offroster: null, ai_note: "직원: 명단에 없는 아이 → 명단에 넣고 넣음" }).in("id", ids.slice(i, i + 200));
+    state.attendance.add(id);
+    toast(`${dog?.name || ""}을(를) 오늘 명단에 넣고 ${ids.length}장을 넣었어요`);
+    await loadPhotos();
+    renderPhotos();
+  }));
   watchFolders(box);
   $("#skip-toggle")?.addEventListener("click", () => { state.showSkipped = !state.showSkipped; renderPhotos(); });
   $("#skip-all")?.addEventListener("click", async () => {
@@ -1344,7 +1375,7 @@ async function redoUnsortedWithRoll(ask = true) {
   if (!ids.length) { toast("분류 안 된 사진이 없어요"); return; }
   if (ask && !confirm(`분류 안 된 사진 ${ids.length}장을 지금 명단으로 다시 분류할까요?\n(명단에 새로 넣은 아이도 후보에 들어가요)`)) return;
   for (let i = 0; i < ids.length; i += 200) {
-    await sb.from("photos").update({ status: "pending", claimed_at: null }).in("id", ids.slice(i, i + 200)).in("status", ["review", "error"]);
+    await sb.from("photos").update({ status: "pending", claimed_at: null, pass2: false, offroster: null }).in("id", ids.slice(i, i + 200)).in("status", ["review", "error"]);
   }
   toast(`분류 안 된 사진 ${ids.length}장을 지금 명단으로 다시 분류할게요`);
   await loadPhotos();
@@ -2429,6 +2460,12 @@ async function classifyPending() {
   if (state.draft && !state.find.length) {
     progress(`사진 ${waiting}장이 기다리고 있어요`, 0, waiting,
       "위의 '명단 확정'을 먼저 눌러 주세요. 확정하면 오늘 온 아이들 안에서만 찾아서 훨씬 빠르고 정확해요. 누르면 바로 이어서 분류해요.");
+    await render();
+    return;
+  }
+  // 명단이 올라가기 전에는 분류하지 않음 (명단 없이 전체와 비교하면 모르는 아이가 너무 많이 생김). 학습 모드만 예외
+  if (!state.attendance.size && !state.practice) {
+    progress(`사진 ${waiting}장이 기다리고 있어요`, 0, waiting, "출석 보드를 올리고 명단을 확정하면 그때 분류를 시작해요.");
     await render();
     return;
   }
