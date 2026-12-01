@@ -6,3 +6,6 @@ create index if not exists photos_day_status_idx2 on public.photos(day, status) 
 -- offroster_check(): 닮은 명단 밖 아이 id 를 offroster 에, '연속 촬영' 사진은 건드리지 않음
 -- kick_auto_classify(): 명단 있는 날, 대기 사진이 없고 2차 대상이 있으면 작업자 1개 깨움
 -- (실제 함수 본문은 Supabase 에 적용된 마이그레이션 pass2_offroster 참고)
+
+-- burst_fill(p_day): 연속 촬영으로 넣을 사진을 생김새(지문 0.80 이상 + 그 아이가 명단 중 가장 닮은 쪽)로 확인해서 찾음
+--  (Supabase 마이그레이션 burst_fill 참고)

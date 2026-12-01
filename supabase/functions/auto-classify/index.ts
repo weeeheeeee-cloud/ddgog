@@ -94,40 +94,20 @@ function hamming(a: string | null, b: string | null) {
   return d;
 }
 
-// 연속 촬영 묶음: 같은 선생님이 25초 안에 찍은 사진들. 그 안의 확실한 사진(직원 확인·AI 확실)이 모두 같은 아이면
-// 보류된 사진도 그 아이로 넣음. 앞뒤 양쪽에 확실한 사진이 있으면 '확실', 한쪽만 있으면 '확인 필요'(노란 표시)
-type Ph = { id: string; uploaded_by: string | null; source: string | null; taken_at: string | null; status: string; dog_ids: string[]; confidence: string | null; ai_note: string | null; pass2: boolean; not_dogs: string[]; created_at: string };
+// 연속 촬영 묶음: 사진이 모두 같은 업로드 링크로 들어와 '같은 선생님'을 알 수 없으므로 생김새로 확인 (DB 함수 burst_fill)
+//  25초 안의 확실한 사진 중 이 사진과 지문이 0.80 이상 닮은 사진이 모두 같은 아이이고,
+//  그 아이 대표 사진이 오늘 명단에서 가장 닮은 아이와 0.05 이상 차이 나지 않을 때만 넣음
+//  앞뒤 양쪽에 그런 사진이 있으면 '확실', 한쪽만 있으면 '확인 필요'(노란 표시)
 // deno-lint-ignore no-explicit-any
 async function propagateBursts(admin: any, day: string): Promise<number> {
-  const all: Ph[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data } = await admin.from("photos").select("id, uploaded_by, source, taken_at, status, dog_ids, confidence, ai_note, pass2, not_dogs, created_at")
-      .eq("day", day).eq("practice", false).not("taken_at", "is", null).order("taken_at").range(from, from + 999);
-    all.push(...(data ?? []));
-    if (!data || data.length < 1000) break;
-  }
-  const W = 25_000;
-  const cutoff = Date.now() - 60_000;
-  const who = (p: Ph) => p.uploaded_by ?? `src:${p.source ?? ""}`;
-  const isAnchor = (p: Ph) => p.status === "done" && p.dog_ids.length > 0 &&
-    (p.confidence === "manual" || (p.confidence === "high" && !/^연속 촬영/.test(p.ai_note ?? "")));
+  const { data } = await admin.rpc("burst_fill", { p_day: day });
   let n = 0;
-  for (const t of all) {
-    if (t.status !== "review" || t.pass2 || t.confidence === "manual" || (t.not_dogs ?? []).length || +new Date(t.created_at) > cutoff) continue;
-    const tt = +new Date(t.taken_at!);
-    const near = all.filter((p) => p.id !== t.id && who(p) === who(t) && Math.abs(+new Date(p.taken_at!) - tt) <= W && p.status === "done" && p.dog_ids.length);
-    const anchors = near.filter(isAnchor);
-    if (!anchors.length) continue;
-    const key = (p: Ph) => [...p.dog_ids].sort().join(",");
-    const k0 = key(anchors[0]);
-    if (!near.every((p) => key(p) === k0)) continue; // 묶음 안에 다른 아이가 섞여 있으면 넣지 않음
-    const before = anchors.some((p) => +new Date(p.taken_at!) < tt), after = anchors.some((p) => +new Date(p.taken_at!) > tt);
-    const ids = anchors[0].dog_ids;
+  for (const r of (data ?? []) as { id: string; dog_ids: string[]; both_sides: boolean }[]) {
     const { error } = await admin.from("photos").update({
-      dog_ids: ids, status: "done", confidence: before && after ? "high" : "low", pass2: true, offroster: null, claimed_at: null,
-      ai_note: before && after ? "연속 촬영: 앞뒤 사진과 같은 아이" : "연속 촬영: 바로 옆 사진과 같은 아이",
-    }).eq("id", t.id).eq("status", "review");
-    if (!error) { t.status = "done"; t.dog_ids = ids; t.confidence = before && after ? "high" : "low"; t.ai_note = "연속 촬영"; n++; }
+      dog_ids: r.dog_ids, status: "done", confidence: r.both_sides ? "high" : "low", pass2: true, offroster: null, claimed_at: null,
+      ai_note: r.both_sides ? "연속 촬영: 앞뒤 사진과 같은 아이" : "연속 촬영: 바로 옆 사진과 같은 아이",
+    }).eq("id", r.id).eq("status", "review");
+    if (!error) n++;
   }
   return n;
 }
