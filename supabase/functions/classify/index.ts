@@ -38,17 +38,18 @@ Several dogs can share the same name (e.g. two "쿠키": a Pomeranian and a Jack
 breed in brackets and by their numbers — always answer with the number, and never mix up dogs that only share a name.
 Many dogs look alike (e.g. several white Maltese, several Australian Shepherds). Only match when the
 specific dog is the same. Clothes change from day to day, so the body itself decides.
-WHITE DOGS NEED EXTRA CARE: this daycare has many white curly dogs (bichons, maltipoos, maltese, cotons)
-and they are the most common mistakes. For a white dog, never decide from "white and curly" alone. Check, one by one:
-nose colour (black vs brownish vs slightly PINK), tear stains (none / light / brown) and where,
-head shape and size (huge round puffy "afro" head vs small or narrow head, long vs short muzzle),
-ear length and whether ears are hidden in the head fluff, cream/apricot tinge on ears or back,
-body size and leg length, tail plume. Compare these against each white candidate's 구분 and 부위별 특징.
-GENERIC TRAITS ARE NOT EVIDENCE: "white", "curly", "black nose", "round fluffy head", "fluffy boot legs", "pom-pom tail"
-fit almost every white dog here. Never pick a white dog because of these. Pick it only when at least one of ITS OWN
-specific points (from its 구분 / 부위별 특징: e.g. ears sticking out as separate puffs vs ears hidden, tear-stain colour
-and place, nose colour, grey face, leg thickness, size) is clearly visible and fits, AND no other white candidate fits as well.
-If two white candidates still fit equally, or the deciding point is not visible, do NOT put that dog in "sure".
+WHITE DOGS — DECIDE BY FACE SHAPE: this daycare has many white fluffy dogs (bichons, maltipoos, maltese, cotons).
+For them coat colour, "black nose", "round fluffy head", "no tear stains", tail plume, fluffy legs and clothes fit almost
+every dog and are NOT evidence. The ONLY reliable clue is the FACE STRUCTURE under the fur. For the main white dog, look at:
+- muzzle length compared with the skull (very short / short / medium / long) and its width (narrow, wide, blocky, tapering)
+- stop and forehead (flat or steep, domed or flat)
+- eyes: size, round or almond, distance between them, set high or low, how much they show through the hair
+- face outline framed by the hair (circle, wide oval, tall oval, triangle, square) and how big the face is inside the head fluff
+- cheeks, beard and chin; where the ears attach and how far they are from the eyes
+Compare this with each white candidate's "얼굴형" note and with the faces in its reference photos (not with their fur).
+Pick a white dog only when its face shape fits AND fits better than every other white candidate.
+If the face is not visible (back of the head, from above, face hidden, too small or blurred), do NOT put a white dog in "sure".
+If two white candidates have a similar face, do NOT put either in "sure".
 Some entries are TWO dogs under one name (siblings, e.g. "빵이뚱이" = 빵이 + 뚱이; the note then contains "+").
 Such an entry is NOT a catch-all for white dogs: match it only when the photo clearly shows one of those two
 specific dogs by its own points (for 빵이뚱이: a grey face/ears means 뚱이).
@@ -76,8 +77,8 @@ The photos are sent to each dog's owner, so decide which dogs this photo should 
   would not want this photo, so do NOT list them in "dogs" and do NOT count them in "unknown_main".
 In the reply, "MAIN dogs" means exactly these dogs that are properly shown.
 
-Reply with JSON only, no other text:
-{"dogs":[<reference numbers of MAIN dogs>],"sure":[<numbers from "dogs" you are confident about>],"new_dog":true|false,"unknown_main":<number>,"confidence":"high"|"low","rotate":0|90|180|270,"note":"<한국어 30자 이내: 판단 근거>"}
+Reply with JSON only, no other text. Write "face" FIRST, before deciding:
+{"face":"<한국어 40자 이내: 주인공 강아지의 얼굴형 — 윤곽, 주둥이 길이·폭, 눈 크기·간격. 얼굴이 안 보이면 '얼굴 안 보임'>","dogs":[<reference numbers of MAIN dogs>],"sure":[<numbers from "dogs" you are confident about>],"new_dog":true|false,"unknown_main":<number>,"confidence":"high"|"low","rotate":0|90|180|270,"note":"<한국어 30자 이내: 판단 근거>"}
 Keep "note" very short (under 30 Korean characters).
 - "dogs": the known dogs properly shown in the new photo (one or several; [] if none). When a dog plausibly fits
   one or more known dogs (same breed type, coat colour, size and build), give your best guess among them using
@@ -165,7 +166,7 @@ async function savePass2(supa: Supa, photo: P2Photo, ids: string[], sure: string
   let off: { id: string; name: string; breed: string | null } | null = null;
   try {
     if (photo.vec) {
-      const { data: all } = await supa.from("dogs").select("id, name, breed, note, tips, tips_ai, features, ref_path, dog_refs(path, created_at)")
+      const { data: all } = await supa.from("dogs").select("id, name, breed, note, tips, tips_ai, features, face_ai, ref_path, dog_refs(path, created_at)")
         .eq("active", true).eq("auto", false);
       const pool = (all ?? []).filter((d) => !onRoll.has(d.id) && !notDogs.includes(d.id) && ((d.dog_refs ?? []).length || d.ref_path));
       if (pool.length) {
@@ -186,7 +187,7 @@ async function savePass2(supa: Supa, photo: P2Photo, ids: string[], sure: string
             "Put a dog in \"sure\" only when its own distinguishing points clearly fit (not just the same breed or colour). If none clearly fits, reply \"dogs\": [].\nCandidates:" }];
           cand.forEach((d, i) => {
             const tips = [d.tips, d.tips_ai].filter(Boolean).join(" / ");
-            content.push({ type: "text", text: `[${i + 1}] ${d.name}${d.breed ? ` (${d.breed})` : ""}${d.note ? ` — ${d.note}` : ""}${tips ? ` | 구분: ${tips}` : ""}` });
+            content.push({ type: "text", text: `[${i + 1}] ${d.name}${d.breed ? ` (${d.breed})` : ""}${d.note ? ` — ${d.note}` : ""}${d.face_ai ? ` | 얼굴형: ${d.face_ai}` : ""}${tips ? ` | 구분: ${tips}` : ""}` });
             for (const k of d.paths) { const b64 = refCache.get(k); if (b64) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } }); }
           });
           content.push({ type: "text", text: "New photo to classify:" });
@@ -270,7 +271,7 @@ Deno.serve(async (req) => {
   const practiceOn = photo.practice === true;
   const { data: assignedRaw } = await supa.from("assignments").select("dog_id").eq("day", photo.day);
   const assigned = practiceOn ? [] : assignedRaw;
-  let q = supa.from("dogs").select("id, name, breed, auto, note, tips, tips_ai, features, ref_path, dog_refs(path, created_at)")
+  let q = supa.from("dogs").select("id, name, breed, auto, note, tips, tips_ai, features, face_ai, ref_path, dog_refs(path, created_at)")
     .eq("active", true).order("created_at");
   // recheck: '새 강아지' 그룹 사진을 이름 있는 아이들과만 다시 비교
   if (only) {
@@ -379,6 +380,7 @@ Deno.serve(async (req) => {
     const content: Record<string, unknown>[] = [{ type: "text", text:
       "RE-CHECK MODE: these are dogs on TODAY's attendance list. Photos marked (today) were taken TODAY and confirmed by staff, " +
       "so they show the same grooming, coat condition and size as the new photo; photos marked (older) are from the dog's reference album. " +
+      "For WHITE dogs the FACE SHAPE (muzzle length/width, eye size and spacing, face outline) decides — compare it with each candidate's 얼굴형 note and the faces in its (today)/(older) photos; fur, nose, tail and clothes do not decide for white dogs. " +
       "Compare the WHOLE dog: face shape, eyes, muzzle, nose colour, tear stains, ears, coat colour and texture, body size and build, legs and PAWS (size, shape, fur on the feet), and TAIL (length, shape, how it is carried). " +
       "The daycare roster gives each dog's breed, weight (kg), age and sex — use weight and age to compare SIZE (a 2 kg dog vs a 7 kg dog look clearly different). " +
       "CLOTHES ARE A REAL CLUE: the (today) photos show what each dog is wearing TODAY (outfit, harness, collar, hair clip), so the same clothes in the new photo clearly support that dog. " +
@@ -390,7 +392,7 @@ Deno.serve(async (req) => {
       const k = km.get(d.id);
       const roster = k ? [k.breed, k.weight ? `${k.weight}kg` : "", age(k.birthday), k.gender === "M" ? "수컷" : k.gender === "F" ? "암컷" : ""].filter(Boolean).join(", ") : "";
       const tips = [d.tips, d.tips_ai].filter(Boolean).join(" / ");
-      content.push({ type: "text", text: `[${i + 1}] ${d.name}${d.breed ? ` (${d.breed})` : ""}${d.note ? ` — ${d.note}` : ""}${roster ? ` | 유치원 명단: ${roster}` : ""}${tips ? ` | 구분: ${tips}` : ""}` +
+      content.push({ type: "text", text: `[${i + 1}] ${d.name}${d.breed ? ` (${d.breed})` : ""}${d.note ? ` — ${d.note}` : ""}${roster ? ` | 유치원 명단: ${roster}` : ""}${d.face_ai ? ` | 얼굴형: ${d.face_ai}` : ""}${tips ? ` | 구분: ${tips}` : ""}` +
         `${d.features ? `\n  부위별 특징:\n  ${d.features.replace(/\n/g, "\n  ")}` : ""}` });
       for (const key of d.paths) {
         const b64 = refCache.get(key);
@@ -506,7 +508,7 @@ Deno.serve(async (req) => {
       for (let i = 0; i < refs.length; i++) {
         const d = refs[i];
         const tips = [d.tips, d.tips_ai].filter(Boolean).join(" / ");
-        content.push({ type: "text", text: `[${i + 1}] ${d.name}${d.breed ? ` (${d.breed})` : ""}${d.note ? ` — ${d.note}` : ""}${tips ? ` | 구분: ${tips}` : ""}${d.paths.length > 1 ? ` (${d.paths.length} photos)` : ""}${d.features ? `\n  부위별 특징:\n  ${d.features.replace(/\n/g, "\n  ")}` : ""}` });
+        content.push({ type: "text", text: `[${i + 1}] ${d.name}${d.breed ? ` (${d.breed})` : ""}${d.note ? ` — ${d.note}` : ""}${d.face_ai ? ` | 얼굴형: ${d.face_ai}` : ""}${tips ? ` | 구분: ${tips}` : ""}${d.paths.length > 1 ? ` (${d.paths.length} photos)` : ""}${d.features ? `\n  부위별 특징:\n  ${d.features.replace(/\n/g, "\n  ")}` : ""}` });
         for (const path of d.paths) {
           const b64 = refCache.get(path);
           if (b64) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } });

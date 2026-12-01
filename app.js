@@ -3519,6 +3519,8 @@ async function openFix(dog, box) {
   box.innerHTML = `
     <label class="fix-l">🔍 AI가 정리한 구분 포인트 <small class="muted">(틀린 내용은 고치거나 지우세요)</small></label>
     <textarea data-f="tips_ai" rows="2">${esc(dog.tips_ai || "")}</textarea>
+    <label class="fix-l">🙂 얼굴형 <small class="muted">(흰 아이는 이걸로 구분해요. 틀리면 고쳐 주세요)</small></label>
+    <textarea data-f="face_ai" rows="3">${esc(dog.face_ai || "")}</textarea>
     <label class="fix-l">🐾 부위별 특징</label>
     <textarea data-f="features" rows="6">${esc(dog.features || "")}</textarea>
     <div class="row"><button class="btn primary mini" data-fix-save>저장</button></div>
