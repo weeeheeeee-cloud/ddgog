@@ -389,7 +389,12 @@ Deno.serve(async (req) => {
       "Clothes are not the first clue, though: staff sometimes take clothes off, and some dogs wear similar clothes, so no outfit or a different outfit does NOT rule a dog out. " +
       "Decide from clothes + face + coat + paws + tail together; if the clothes match AND the body fits, be confident; if they disagree, trust the body. " +
       "An entry with '+' or two names (e.g. 코코지몽, 빵이뚱이, 비비모모) is TWO sibling dogs under one name: match it when either sibling is shown. " +
-      "If none truly matches, reply \"dogs\": [].\nReference dogs (today's attendance):" }];
+      (pass2
+        ? "FINAL PASS — THIS PHOTO MUST GO TO SOMEONE: the main dog is on today's attendance list, so you MUST pick the ONE most likely dog from the candidates below, " +
+          "even if you are not sure (then leave it out of \"sure\"). Never reply with an empty \"dogs\" and never use new_dog. " +
+          "Put the MAIN dog FIRST in \"dogs\". NEVER list several dogs just because you cannot decide between them — choose the single best one. " +
+          "List a second dog ONLY if a second, DIFFERENT dog is really in the photo with its face clearly visible, and only if you are sure who it is.\nReference dogs (today's attendance):"
+        : "If none truly matches, reply \"dogs\": [].\nReference dogs (today's attendance):") }];
     cand.forEach((d, i) => {
       const k = km.get(d.id);
       const roster = k ? [k.breed, k.weight ? `${k.weight}kg` : "", age(k.birthday), k.gender === "M" ? "수컷" : k.gender === "F" ? "암컷" : ""].filter(Boolean).join(", ") : "";
@@ -428,7 +433,14 @@ Deno.serve(async (req) => {
     const sureNums: number[] = Array.isArray(parsed.sure) ? parsed.sure.map(Number) : (parsed.confidence === "high" ? nums : []);
     const sure = [...new Set(sureNums.filter((n) => n >= 1 && n <= cand.length).map((n) => cand[n - 1].id))];
     const rot = [0, 90, 180, 270].includes(Number(parsed.rotate)) ? Number(parsed.rotate) : 0;
-    if (pass2) return await savePass2(supa, photo, ids, sure, typeof parsed.note === "string" ? parsed.note : "", onRoll, notDogs, parsed.fitness === true);
+    if (pass2) {
+      // 한 아이를 여러 아이에게 넣지 않음: 주인공(맨 앞) 1마리 + 확실한 다른 아이만
+      let final = ids.length ? [ids[0], ...ids.slice(1).filter((id) => sure.includes(id))] : [];
+      let note2 = typeof parsed.note === "string" ? parsed.note : "";
+      // 그래도 못 고르면 오늘 명단에서 지문이 가장 닮은 아이로 (모르는 아이 칸으로 보내지 않음)
+      if (!final.length && cand.length) { final = [cand[0].id]; note2 = `가장 닮은 아이로 넣음${note2 ? `: ${note2}` : ""}`; }
+      return await savePass2(supa, photo, final, sure, note2, onRoll, notDogs, parsed.fitness === true);
+    }
     return json({ preview: true, today: true, dog_ids: ids, sure, note: typeof parsed.note === "string" ? parsed.note.slice(0, 200) : null, rotation: rot, new_dog: parsed.new_dog === true });
   }
   // 한 번에 보내는 대표 사진은 최대 MAX_REF_IMAGES장 (요금이 비싸지는 길이를 넘지 않도록).

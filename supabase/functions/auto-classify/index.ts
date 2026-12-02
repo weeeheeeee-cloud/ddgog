@@ -172,9 +172,9 @@ Deno.serve(async (req) => {
   const { count: hasRoll } = await admin.from("assignments").select("dog_id", { count: "exact", head: true }).eq("day", day);
   const { count: waitingNow } = await admin.from("photos").select("id", { count: "exact", head: true }).eq("day", day).in("status", ["pending", "working"]);
   if (hasRoll && !waitingNow && Date.now() - started < 100_000) {
-    // 직원이 뺀 사진은 2차 대상이 아님 (그대로 둠)
+    // 직원이 직접 확정한 사진만 2차 대상이 아님. 직원이 어떤 아이에서 뺀 사진은 그 아이를 빼고 다시 넣음 (모르는 아이 칸에 남기지 않음)
     await admin.from("photos").update({ pass2: true }).eq("day", day).eq("status", "review").eq("pass2", false)
-      .or("confidence.eq.manual,ai_note.like.직원*,ai_note.like.*에서*뺌,not_dogs.neq.{}");
+      .eq("confidence", "manual");
     burst += await propagateBursts(admin, day);
     const cutoff = new Date(Date.now() - 60_000).toISOString();
     const { data: todo } = await admin.from("photos").select("id").eq("day", day).eq("practice", false).eq("status", "review")
