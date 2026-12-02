@@ -394,16 +394,34 @@ $("#pw-dialog").addEventListener("click", (e) => { if (e.target.id === "pw-dialo
 
 let started = false;
 // 관리 탭은 최고 관리자만
+//  인터넷이 잠깐 끊겨 확인을 못 하면 탭을 숨기지 않고, 마지막으로 확인된 권한으로 두고 다시 확인함
+let roleRetry = null;
 async function applyRole() {
-  const { data: { user } } = await sb.auth.getUser();
-  const { data: me } = user ? await sb.from("staff_roles").select("role").eq("user_id", user.id).maybeSingle() : { data: null };
-  state.owner = me?.role === "owner";
+  clearTimeout(roleRetry);
+  let owner = null;
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    const uid = session?.user?.id;
+    if (uid) {
+      const { data: me, error } = await sb.from("staff_roles").select("role").eq("user_id", uid).maybeSingle();
+      if (error) throw error;
+      owner = me?.role === "owner";
+      try { localStorage.setItem("dd-owner", JSON.stringify({ uid, owner })); } catch { /* 무시 */ }
+    } else owner = false;
+  } catch {
+    // 확인 실패 → 이 기기에서 마지막으로 확인된 권한 사용, 5초 뒤 다시 확인
+    try { const c = JSON.parse(localStorage.getItem("dd-owner") || "null"); owner = !!c?.owner; } catch { owner = false; }
+    roleRetry = setTimeout(applyRole, 5000);
+  }
+  state.owner = owner;
   // 초대된 선생님은 알림장·호텔링·픽드랍만 (DB·관리자는 최고 관리자만)
   $("#tab-admin-btn").classList.toggle("hidden", !state.owner);
   $("#tab-roster-btn")?.classList.toggle("hidden", !state.owner);
   if (!state.owner && (state.tab === "admin" || state.tab === "roster")) { state.tab = "board"; await render(); }
   else if (state.tab === "pickup") await render(); // 관리 버튼 보이기
 }
+// 앱을 다시 열 때마다 권한도 다시 확인 (숨은 탭이 남지 않게)
+document.addEventListener("visibilitychange", () => { if (!document.hidden && started) applyRole(); });
 async function startApp() {
   $("#login").classList.add("hidden");
   $("#app").classList.remove("hidden");
