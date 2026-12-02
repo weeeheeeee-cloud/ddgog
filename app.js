@@ -1493,6 +1493,12 @@ function matchDog0(n, draft = state.draft, usePick = true) {
     const exactOne = fam.filter((d) => norm(d.name) === norm(n));
     // "토리 비숑"처럼 견종까지 붙여 쓴 이름이 명단과 똑같을 때만 바로 연결 ("여름이"처럼 한 단어면 같은 이름 아이 모두 중에서 고르게)
     if (exactOne.length === 1 && /[\s(]/.test(String(n || "").trim())) return { dog: exactOne[0] };
+    // 일부러 숫자를 붙여 구분한 이름 (크림 ↔ 크림2, 뽀송 비숑 ↔ 뽀송 비숑2): 보드에 쓴 이름과 똑같은 아이로 바로
+    const numSib = (a, b) => b.length > a.length && b.startsWith(a) && /^\d+$/.test(b.slice(a.length));
+    if (exactOne.length === 1) {
+      const me = norm(n);
+      if (fam.every((d) => d === exactOne[0] || numSib(me, norm(d.name)) || numSib(norm(d.name), me))) return { dog: exactOne[0] };
+    }
     // 보드에 "구름 포메"처럼 견종까지 썼으면 그 아이로
     const raw = String(n || "");
     const rest = norm(raw.replace(/\s*\(.*$/, "").trim().split(/\s+/).slice(1).join("") + (raw.match(/\(([^)]*)\)/)?.[1] || ""));
