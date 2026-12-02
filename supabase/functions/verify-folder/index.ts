@@ -58,7 +58,8 @@ Deno.serve(async (req) => {
     : { data: [] as { id: string; thumb_path: string }[] };
 
   const refs = (dog.dog_refs ?? []).sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const k = anchors?.length ? 6 : 8;
+  // 직원이 고른 기준 사진이 있으면 그게 정답: 예전 대표 사진은 조금만 (예전 대표 사진에 닮은 다른 아이가 섞여 있을 수 있음)
+  const k = anchors?.length ? 3 : 8;
   const pick = refs.length <= k ? refs : Array.from({ length: k }, (_, i) => refs[Math.floor((i * refs.length) / k)]);
 
   const content: Record<string, unknown>[] = [];
@@ -71,7 +72,7 @@ Deno.serve(async (req) => {
   for (const a of anchors ?? []) {
     const d = await b64(supa, "photos", a.thumb_path);
     if (!d) continue;
-    content.push({ type: "text", text: "Staff-chosen reference from today (this IS the dog, today's look):" });
+    content.push({ type: "text", text: "Staff-chosen reference from today (this IS the dog, today's look). These OVERRIDE the older reference photos above: older ones may accidentally include a look-alike dog. A folder photo whose dog differs from these staff-chosen photos (different face, coat shade, size, build, or a clearly different outfit worn today) is NOT this dog:" });
     content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: d } });
   }
   content.push({ type: "text", text: "Folder photos to check:" });

@@ -347,7 +347,8 @@ Deno.serve(async (req) => {
       const { data: m } = await supa.rpc("fp_today_rank", { q: photo.vec, dogs: pool0.map((d) => d.id), p_day: photo.day, p_photo: photoId });
       for (const x of m ?? []) fpSim.set(x.dog_id, Math.max(x.ref_sim ?? 0, x.today_sim ?? 0));
     }
-    const K = 8, PER = 3;
+    // 2차(꼭 한 아이로 넣음)는 닮은 아이가 빠지지 않게 후보를 넓게 (12마리 × 2장 = 같은 24장)
+    const K = pass2 ? 12 : 8, PER = pass2 ? 2 : 3;
     const ranked = pool0.map((d) => ({ d, sim: fpSim.get(d.id) ?? 0 }))
       .filter((x) => byDog.has(x.d.id) || (x.d.dog_refs ?? []).length || x.d.ref_path)
       .sort((a, b) => b.sim - a.sim).slice(0, K);
