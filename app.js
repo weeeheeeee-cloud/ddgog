@@ -1418,7 +1418,7 @@ const baseName = (s) => norm(String(s || "").replace(/\s*\(.*\)\s*$/, ""));
 const famKey = (s) => norm(String(s || "").replace(/\s*\(.*$/, "").trim().split(/\s+/)[0]);
 // 앞 글자가 같으면 같은 이름으로 봄: 보드에 "라봉"이라고 써도 다이얼독의 "라봉이", "여름" ↔ "여름이"
 //  (짧은 쪽이 2글자 이상일 때만 — "슈"처럼 한 글자는 똑같을 때만)
-const famSame = (a, b) => { const x = famKey(a), y = famKey(b); if (!x || !y) return false; if (x === y) return true; const [s, l] = x.length <= y.length ? [x, y] : [y, x]; return s.length >= 2 && l.startsWith(s); };
+const famSame = (a, b) => { const x = famKey(a), y = famKey(b); if (!x || !y) return false; if (x === y) return true; const [s, l] = x.length <= y.length ? [x, y] : [y, x]; return s.length >= 2 && (l.startsWith(s) || l.endsWith(s)); }; // 끝이 같아도 같은 무리 (여름 ↔ 시고르여름)
 const familyOf = (n) => (famKey(n) ? state.dogs.filter((d) => !d.auto && famSame(d.name, n)) : []);
 // 같은 이름 아이: 이름은 짧게 두고 견종(breed)으로 구분 → 화면에 견종을 작게, 파일·폴더 이름에는 견종을 붙임
 const dupName = (d) => !!d && !d.auto && state.dogs.some((x) => x.id !== d.id && !x.auto && x.active !== false && norm(x.name) === norm(d.name));
@@ -1498,6 +1498,8 @@ function matchDog0(n, draft = state.draft, usePick = true) {
     if (exactOne.length === 1) {
       const me = norm(n);
       if (fam.every((d) => d === exactOne[0] || numSib(me, norm(d.name)) || numSib(norm(d.name), me))) return { dog: exactOne[0] };
+      // "시고르여름"처럼 앞에 말을 붙인 긴 이름을 그대로 쓰면 바로 그 아이 (짧은 "여름"은 그 아이도 후보로 같이 보여 줌)
+      if (fam.every((d) => d === exactOne[0] || (norm(d.name).length < me.length && me.endsWith(norm(d.name)) && !me.startsWith(norm(d.name))))) return { dog: exactOne[0] };
     }
     // 보드에 "구름 포메"처럼 견종까지 썼으면 그 아이로
     const raw = String(n || "");
