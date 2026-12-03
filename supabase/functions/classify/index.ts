@@ -273,7 +273,7 @@ Deno.serve(async (req) => {
   const practiceOn = photo.practice === true;
   const { data: assignedRaw } = await supa.from("assignments").select("dog_id").eq("day", photo.day);
   const assigned = practiceOn ? [] : assignedRaw;
-  let q = supa.from("dogs").select("id, name, breed, auto, note, tips, tips_ai, features, face_ai, ref_path, dog_refs(path, created_at)")
+  let q = supa.from("dogs").select("id, name, breed, auto, note, tips, tips_ai, features, face_ai, ref_path, parent_id, dog_refs(path, created_at)")
     .eq("active", true).order("created_at");
   // recheck: '새 강아지' 그룹 사진을 이름 있는 아이들과만 다시 비교
   if (only) {
@@ -289,7 +289,7 @@ Deno.serve(async (req) => {
   const parentOf = new Map<string, string>();
   const toParent = (xs: string[]) => [...new Set(xs.map((id) => parentOf.get(id) ?? id))];
   {
-    const base = dogs ?? [];
+    const base = (dogs ?? []).filter((d) => !d.parent_id); // 한 마리씩 등록한 아이는 가족을 통해서만 후보가 됨
     const { data: kids } = base.length
       ? await supa.from("dogs").select("id, name, breed, auto, note, tips, tips_ai, features, face_ai, ref_path, parent_id, dog_refs(path, created_at)")
         .in("parent_id", base.map((d) => d.id)).eq("active", true)
