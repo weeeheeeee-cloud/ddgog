@@ -1623,10 +1623,12 @@ async function renderRoll() {
       </div>` : ""}
       ${amb.length ? `<div class="same-name">
         <b>이름이 같은 아이가 있어요 — 오늘 온 아이를 눌러 주세요</b>
-        ${amb.map(({ n, i, c }) => `<div class="same-row"><span class="same-label">${esc(n)}${d.guessed?.has(norm(n)) && d.pick?.[norm(n)] ? ` <small class="muted">(최근 자주 온 아이로 골라 둠)</small>` : ""}</span>
-          <div class="same-opts">${c.map((x) => `<button class="same-opt ${d.pick?.[norm(n)] === x.id ? "on" : ""}" data-same="${i}" data-id="${x.id}">
-            ${x.ref_path ? `<img src="${ambRef(x.ref_path)}" alt="">` : ""}<span>${esc(x.name)}${breedTag(x, true)}</span></button>`).join("")}
-            <button class="same-opt both" data-both="${i}"><span>${c.length === 2 ? "둘 다" : "모두"} 왔어요</span></button></div></div>`).join("")}
+        <small class="muted">여러 마리가 같이 왔으면 온 아이를 모두 눌러 주세요. 다시 누르면 취소돼요.</small>
+        ${amb.map(({ n, i, c }) => { const sel = multiSel(d, n); return `<div class="same-row"><span class="same-label">${esc(n)}${d.guessed?.has(norm(n)) && d.pick?.[norm(n)] ? ` <small class="muted">(최근 자주 온 아이로 골라 둠)</small>` : ""}${sel.length > 1 ? ` <small class="muted">(${sel.length}마리 고름)</small>` : ""}</span>
+          <div class="same-opts">${c.map((x) => `<button class="same-opt ${sel.includes(x.id) ? "on" : ""}" data-same="${i}" data-id="${x.id}" data-multi="1">
+            ${x.ref_path ? `<img src="${ambRef(x.ref_path)}" alt="">` : ""}<span>${sel.includes(x.id) ? "✓ " : ""}${esc(x.name)}${breedTag(x, true)}</span></button>`).join("")}
+            ${sel.length > 1 && sel.length < c.length ? `<button class="same-opt both on" data-multiok="${i}"><span>고른 ${sel.length}마리 왔어요</span></button>` : ""}
+            <button class="same-opt both" data-both="${i}"><span>${c.length === 2 ? "둘 다" : `${c.length}마리 모두`} 왔어요</span></button></div></div>`; }).join("")}
       </div>` : ""}
       ${sims.length ? `<div class="same-name similar">
         <b>비슷한 이름이 이미 있어요 — 같은 아이인지 골라 주세요</b>
@@ -1724,8 +1726,24 @@ async function renderRoll() {
     }));
     $$("[data-same]", body).forEach((el) => el.addEventListener("click", () => {
       const k = norm(d.names[+el.dataset.same]);
+      if (el.dataset.multi) {
+        // 같은 이름 아이: 여러 마리 고를 수 있게 (누르면 켜고, 다시 누르면 끔)
+        const id = el.dataset.id;
+        let sel = multiSel(d, d.names[+el.dataset.same]);
+        sel = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
+        d.multi = { ...(d.multi || {}), [k]: sel };
+        d.pick = { ...(d.pick || {}) };
+        if (sel.length === 1) d.pick[k] = sel[0]; else delete d.pick[k];
+        d.guessed?.delete(k);
+        renderRoll();
+        return;
+      }
       d.pick = { ...(d.pick || {}), [k]: el.dataset.id };
       d.guessed?.delete(k);
+      renderRoll();
+    }));
+    $$("[data-multiok]", body).forEach((el) => el.addEventListener("click", () => {
+      applyMulti(d, d.names[+el.dataset.multiok]);
       renderRoll();
     }));
     $$("[data-pick]", body).forEach((el) => el.addEventListener("change", () => {
@@ -1777,6 +1795,9 @@ async function renderRoll() {
       $("#roll-add-name")?.focus();
     });
     $("#roll-confirm").addEventListener("click", () => {
+      // 같은 이름 아이를 여러 마리 골라 두었으면 각각 오늘 명단에 넣기
+      const pend = d.names.filter((n) => multiSel(d, n).length > 1);
+      if (pend.length) { pend.forEach((n) => applyMulti(d, n)); renderRoll(); return; }
       // 아직 고르지 않은 이름이 있으면 그 질문으로 데려가기
       const u = d.names.findIndex((n) => unresolved(n, d));
       if (u < 0) return confirmRoll();
@@ -2052,6 +2073,22 @@ function askHotelKids(d) {
   }
 }
 // 같은 이름 아이가 둘 다(모두) 온 날: 명단의 그 이름을 아이마다 한 칸씩으로 나눔 ("여름" → "여름 페키니즈", "여름 포메라니안")
+// 같은 이름 아이 중 지금 골라 둔 아이들 (여러 마리 가능)
+function multiSel(d, n) {
+  const k = norm(n);
+  if (d.multi?.[k]) return d.multi[k];
+  const p = d.pick?.[k];
+  return p && p !== NEW_DOG ? [p] : [];
+}
+// 골라 둔 아이가 2마리 이상이면 각각 따로 명단에 넣음 (여름 → 시고르여름, 페키니즈 여름, 웰시 여름)
+function applyMulti(d, n) {
+  const sel = multiSel(d, n);
+  const c = matchDog(n, d, false).choices || [];
+  const list = c.filter((x) => sel.includes(x.id));
+  if (d.multi) delete d.multi[norm(n)];
+  if (list.length > 1) splitBoth(d, n, list);
+  else if (list.length === 1) d.pick = { ...(d.pick || {}), [norm(n)]: list[0].id };
+}
 function splitBoth(d, n, list) {
   const i = d.names.findIndex((x) => norm(x) === norm(n));
   if (i < 0) return;
@@ -2090,10 +2127,17 @@ async function suggestPicks(d) {
     const v = prompt(`'${n}' 이름의 아이가 ${list.length}마리예요. 오늘 온 아이 번호를 눌러 주세요\n` +
       list.map((x, i) => `${i + 1}. ${tellApart(x, n) || x.name}${score.get(x.id) ? ` (최근 ${score.get(x.id)}번 옴)` : ""}`).join("\n") +
       `\n${all}. ${list.length === 2 ? "둘 다" : "모두"} 왔어요` +
-      `\n0. ${list.length === 2 ? "둘 다" : "모두"} 아님 (처음 오는 아이)`, "1");
+      `\n0. ${list.length === 2 ? "둘 다" : "모두"} 아님 (처음 오는 아이)` +
+      (list.length > 2 ? `\n\n여러 마리가 왔으면 1,3처럼 쉼표로 같이 적어 주세요` : ""), "1");
     if (v === null) continue; // 취소하면 아래 명단에서 직접 고르게
     if (String(v).trim() === "0") { d.pick[norm(n)] = NEW_DOG; continue; }
     if (+v === all) { splitBoth(d, n, list); continue; }
+    const nums = [...new Set(String(v).split(/[^0-9]+/).filter(Boolean).map(Number))];
+    if (nums.length > 1) {
+      const many = nums.map((x) => list[x - 1]).filter(Boolean);
+      if (many.length > 1) { splitBoth(d, n, many); continue; }
+      if (many.length === 1) { d.pick[norm(n)] = many[0].id; continue; }
+    }
     const got = list[+v - 1];
     if (got) d.pick[norm(n)] = got.id;
   }
