@@ -690,8 +690,49 @@ function watchFolders(box) {
   $$(".dog-group[data-list]", box).forEach((g) => { if (dogById(g.dataset.list)) seenObs.observe(g); });
 }
 
+// ---- AI(서버) 분류 중 표시: 대기·분류 중·2차 기다리는 사진이 있으면 위에 '분류 중' 띠를 보여 주고, 끝나면 자동으로 새로 불러옴
+const aiStat = { left: 0, timer: null, lastDone: -1 };
+function aiLeftLocal() {
+  return state.photos.filter((p) => p.status === "pending" || p.status === "working" ||
+    (p.status === "review" && !p.pass2 && p.confidence !== "manual" && state.attendance.size)).length;
+}
+function drawAiStatus(left = aiLeftLocal()) {
+  const el = $("#ai-status");
+  if (!el) return;
+  aiStat.left = left;
+  const show = left > 0 && !state.busy && state.tab === "photos" && !state.practice;
+  el.classList.toggle("hidden", !show);
+  document.querySelector(".layout")?.classList.toggle("ai-working", show);
+  if (show) {
+    const done = state.photos.filter((p) => p.status === "done").length;
+    el.innerHTML = `<i class="spin"></i><div><b>AI가 사진을 분류하는 중이에요</b> · 남은 사진 ${left}장${done ? ` · 완료 ${done}장` : ""}
+      <small>분류가 끝날 때까지 폴더 사진이 바뀔 수 있어요. 끝나면 자동으로 새로 보여 줘요.</small></div>`;
+  }
+  if (show && !aiStat.timer) aiStat.timer = setInterval(pollAiStatus, 15000);
+  if (!show && aiStat.timer) { clearInterval(aiStat.timer); aiStat.timer = null; }
+}
+async function pollAiStatus() {
+  if (document.hidden || state.busy || state.tab !== "photos") return;
+  const base = () => sb.from("photos").select("id", { count: "exact", head: true }).eq("day", state.day).eq("practice", !!state.practice);
+  const [{ count: a }, { count: b }, { count: done }] = await Promise.all([
+    base().in("status", ["pending", "working"]),
+    state.attendance.size ? base().eq("status", "review").eq("pass2", false).or("confidence.is.null,confidence.neq.manual") : Promise.resolve({ count: 0 }),
+    base().eq("status", "done"),
+  ]);
+  const left = (a || 0) + (b || 0);
+  // 다 끝났거나, 1분 넘게 새로 들어간 사진이 쌓였으면 화면을 새로 불러옴 (사진 창을 보는 중이면 건드리지 않음)
+  const modalOpen = !!document.querySelector(".rc-overlay, .modal:not(.hidden), dialog[open]");
+  if ((!left || (done ?? 0) - aiStat.lastDone >= 30) && !modalOpen) {
+    aiStat.lastDone = done ?? 0;
+    await loadPhotos(); await renderPhotos();
+    if (!left) toast("AI 분류가 끝났어요");
+    return;
+  }
+  drawAiStatus(left);
+}
 async function renderPhotos() {
   renderRoll(); // 왼쪽 오늘 명단(장수)도 함께 갱신
+  drawAiStatus();
   renderFind();
   const P = state.photos;
   const done = P.filter((p) => p.status === "done");
@@ -3508,7 +3549,7 @@ async function renderSide() {
 
     $("#side-head-label").innerHTML = state.practice ? `🧪 학습 결과 <b id="side-count">${extra.length}</b>마리` : `📋 오늘 <b id="side-count">${today.length}</b>마리`;
     $("#side-sub").textContent = state.photos.length
-      ? `분류 완료 ${done}장${unsorted ? ` · 분류 안 됨 ${unsorted}` : ""}${pending ? ` · 대기 ${pending}` : ""}${zero && done ? ` · 사진 없는 아이 ${zero}` : ""}`
+      ? `분류 완료 ${done}장${aiStat.left && !state.busy ? ` · 🤖 AI 분류 중 ${aiStat.left}장` : `${unsorted ? ` · 분류 안 됨 ${unsorted}` : ""}${pending ? ` · 대기 ${pending}` : ""}`}${zero && done && !aiStat.left ? ` · 사진 없는 아이 ${zero}` : ""}`
       : "아직 올린 사진이 없어요";
     const row = (d) => {
       const n = count.get(d.id) || 0;
