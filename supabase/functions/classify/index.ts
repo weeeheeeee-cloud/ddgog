@@ -125,6 +125,22 @@ function json(body: unknown, status = 200) {
 
 type Supa = ReturnType<typeof createClient>;
 
+// 새 사진 넣기: 강아지 부분을 잘라 둔 사진이 있으면 그걸 크게 먼저 보여 주고(얼굴 비교용), 전체 사진도 같이 (옷·다른 아이 확인용)
+async function pushNewPhoto(supa: Supa, content: Record<string, unknown>[], photo: { thumb_path: string; crop_path?: string | null }) {
+  if (photo.crop_path) {
+    try {
+      const c = await download(supa, "photos", photo.crop_path);
+      content.push({ type: "text", text: "New photo to classify — CLOSE-UP of the main dog (cut from the full-resolution photo; compare the face here):" });
+      content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: encodeBase64(c) } });
+      content.push({ type: "text", text: "Same new photo, whole picture (for clothes and other dogs):" });
+      content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: encodeBase64(await download(supa, "photos", photo.thumb_path)) } });
+      return;
+    } catch { /* 잘라 둔 사진을 못 받으면 전체 사진만 */ }
+  }
+  content.push({ type: "text", text: "New photo to classify:" });
+  content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: encodeBase64(await download(supa, "photos", photo.thumb_path)) } });
+}
+
 // 응답이 길어 잘리거나 코드블록으로 감싸져도 최대한 읽어냄
 function parseReply(text: string) {
   const m = text.match(/\{[\s\S]*\}/);
@@ -168,14 +184,14 @@ async function savePass2(supa: Supa, photo: P2Photo, ids: string[], sure: string
   let off: { id: string; name: string; breed: string | null } | null = null;
   try {
     if (photo.vec) {
-      const { data: all } = await supa.from("dogs").select("id, name, breed, note, tips, tips_ai, features, face_ai, ref_path, dog_refs(path, created_at)")
+      const { data: all } = await supa.from("dogs").select("id, name, breed, note, tips, tips_ai, features, face_ai, ref_path, dog_refs(path, crop_path, created_at)")
         .eq("active", true).eq("auto", false);
       const pool = (all ?? []).filter((d) => !onRoll.has(d.id) && !notDogs.includes(d.id) && ((d.dog_refs ?? []).length || d.ref_path));
       if (pool.length) {
         const { data: top } = await supa.rpc("fp_top", { q: photo.vec, dogs: pool.map((d) => d.id), k: 6 });
         const order = (top ?? []).map((t: { dog_id: string }) => t.dog_id);
         const cand = order.map((id: string) => pool.find((d) => d.id === id)!).filter(Boolean).map((d) => {
-          const refPaths = (d.dog_refs ?? []).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((r) => r.path);
+          const refPaths = (d.dog_refs ?? []).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((r) => r.crop_path || r.path);
           if (!refPaths.length && d.ref_path) refPaths.push(d.ref_path);
           return { ...d, paths: refPaths.slice(0, 3) };
         });
@@ -257,7 +273,7 @@ Deno.serve(async (req) => {
   }
 
   const { data: photo, error: pErr } = await supa
-    .from("photos").select("id, day, thumb_path, vec, practice, dog_ids, find_dogs, not_dogs, confidence, rotation_checked").eq("id", photoId).single();
+    .from("photos").select("id, day, thumb_path, crop_path, vec, practice, dog_ids, find_dogs, not_dogs, confidence, rotation_checked").eq("id", photoId).single();
   if (pErr || !photo) return json({ error: "사진을 찾을 수 없어요" }, 404);
   // 직원이 직접 확인·수정한 사진은 AI가 다시 건드리지 않음 (미리보기만 허용)
   if (photo.confidence === "manual" && !preview) return json({ unchanged: true, manual: true });
@@ -273,7 +289,7 @@ Deno.serve(async (req) => {
   const practiceOn = photo.practice === true;
   const { data: assignedRaw } = await supa.from("assignments").select("dog_id").eq("day", photo.day);
   const assigned = practiceOn ? [] : assignedRaw;
-  let q = supa.from("dogs").select("id, name, breed, auto, note, tips, tips_ai, features, face_ai, ref_path, parent_id, dog_refs(path, created_at)")
+  let q = supa.from("dogs").select("id, name, breed, auto, note, tips, tips_ai, features, face_ai, ref_path, parent_id, dog_refs(path, crop_path, created_at)")
     .eq("active", true).order("created_at");
   // recheck: '새 강아지' 그룹 사진을 이름 있는 아이들과만 다시 비교
   if (only) {
@@ -291,7 +307,7 @@ Deno.serve(async (req) => {
   {
     const base = (dogs ?? []).filter((d) => !d.parent_id); // 한 마리씩 등록한 아이는 가족을 통해서만 후보가 됨
     const { data: kids } = base.length
-      ? await supa.from("dogs").select("id, name, breed, auto, note, tips, tips_ai, features, face_ai, ref_path, parent_id, dog_refs(path, created_at)")
+      ? await supa.from("dogs").select("id, name, breed, auto, note, tips, tips_ai, features, face_ai, ref_path, parent_id, dog_refs(path, crop_path, created_at)")
         .in("parent_id", base.map((d) => d.id)).eq("active", true)
       : { data: [] };
     const fam = new Map<string, typeof base>();
@@ -326,7 +342,7 @@ Deno.serve(async (req) => {
     : 0;
   // 대표 사진이 하나라도 있는 강아지만 후보. 전체 이미지 수가 너무 많아지지 않게 강아지당 장수 조절
   const withRefs = (dogs ?? []).map((d) => {
-    const paths = (d.dog_refs ?? []).sort((a, b) => a.created_at.localeCompare(b.created_at)).map((r) => r.path);
+    const paths = (d.dog_refs ?? []).sort((a, b) => a.created_at.localeCompare(b.created_at)).map((r) => r.crop_path || r.path);
     if (!paths.length && d.ref_path) paths.push(d.ref_path);
     return { ...d, paths };
   }).filter((d) => d.paths.length);
@@ -349,7 +365,7 @@ Deno.serve(async (req) => {
 
     // 오늘 확인한 한 마리 사진
     const { data: tp } = await supa.from("photos")
-      .select("id, thumb_path, dog_ids, confidence, ai_note").eq("day", photo.day).eq("status", "done")
+      .select("id, thumb_path, crop_path, dog_ids, confidence, ai_note").eq("day", photo.day).eq("status", "done")
       .eq("practice", photo.practice === true).in("confidence", ["manual", "high"]).neq("id", photoId)
       .order("created_at", { ascending: false }).limit(1000);
     const byDog = new Map<string, { path: string; manual: boolean; rank: number }[]>();
@@ -360,7 +376,7 @@ Deno.serve(async (req) => {
       if (p.confidence !== "manual" && !fpSure && !(pass2 && !/^(연속 촬영|2차)/.test(p.ai_note ?? ""))) continue;
       const d = p.dog_ids[0];
       if (!byDog.has(d)) byDog.set(d, []);
-      byDog.get(d)!.push({ path: p.thumb_path, manual: p.confidence === "manual", rank: p.confidence === "manual" ? 2 : fpSure ? 1 : 0 });
+      byDog.get(d)!.push({ path: p.crop_path || p.thumb_path, manual: p.confidence === "manual", rank: p.confidence === "manual" ? 2 : fpSure ? 1 : 0 });
     }
     // 지문 순위: DB 대표 사진(상위 3장 평균)과 오늘 확인 사진(상위 2장 평균) 중 더 닮은 쪽 — DB에서 한 번에 계산 (fp_today_rank, 1초 안쪽)
     //  (예전 fp_match 는 60일치 사진을 다 훑어서 사진 1장에 40초 넘게 걸렸음)
@@ -378,7 +394,7 @@ Deno.serve(async (req) => {
     const cand = ranked.map(({ d, sim }) => {
       // 오늘 사진: 직원이 확인한 사진 먼저, 그다음 최근 순
       const ps = [...(byDog.get(d.id) ?? [])].sort((a, b) => b.rank - a.rank);
-      const refPaths = (d.dog_refs ?? []).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((r) => r.path);
+      const refPaths = (d.dog_refs ?? []).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((r) => r.crop_path || r.path);
       if (!refPaths.length && d.ref_path) refPaths.push(d.ref_path);
       // 오늘 사진 2장 + DB 대표 사진 1장 (오늘 사진이 없으면 DB 대표 사진 3장)
       const todayPick = ps.slice(0, refPaths.length ? PER - 1 : PER).map((p) => "today:" + p.path);
@@ -443,8 +459,7 @@ Deno.serve(async (req) => {
         content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } });
       }
     }
-    content.push({ type: "text", text: "New photo to classify:" });
-    content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: encodeBase64(await download(supa, "photos", photo.thumb_path)) } });
+    await pushNewPhoto(supa, content, photo);
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -510,7 +525,9 @@ Deno.serve(async (req) => {
         const top = m?.[0], second = m?.[1];
         const nameOf = (id: string) => { const d = named.find((x) => x.id === id); return d ? `${d.name}${d.breed ? `(${d.breed})` : ""}` : "?"; };
         const gap = second ? top.sim - second.sim : 1;
-        if (top && top.n >= cfg.min_n && ((top.sim >= cfg.dog && gap >= cfg.margin) || (top.sim >= cfg.dog2 && gap >= cfg.margin2))) {
+        // 흰 아이는 지문(배경까지 섞인 값)만으로 확정하지 않고 꼭 AI가 얼굴을 보고 정함
+        const topDog = named.find((x) => x.id === top?.dog_id);
+        if (top && topDog && !isWhiteDog(topDog) && top.n >= cfg.min_n && ((top.sim >= cfg.dog && gap >= cfg.margin) || (top.sim >= cfg.dog2 && gap >= cfg.margin2))) {
           return await finish([top.dog_id], `지문: ${nameOf(top.dog_id)} (${top.sim.toFixed(2)})`);
         }
         fpRank = m ?? [];
@@ -614,7 +631,7 @@ Deno.serve(async (req) => {
     // 오늘 모습: 오늘 이미 분류된 사진 중 강아지별 가장 최근 1장 (옷·미용 상태가 그날 그대로라 큰 단서)
     if (refs.length) {
       const { data: today } = await supa.from("photos")
-        .select("id, thumb_path, dog_ids, confidence, ai_note").eq("day", photo.day).eq("status", "done").eq("practice", photo.practice === true)
+        .select("id, thumb_path, crop_path, dog_ids, confidence, ai_note").eq("day", photo.day).eq("status", "done").eq("practice", photo.practice === true)
         .in("confidence", ["manual", "high"])
         .neq("id", photoId).order("created_at", { ascending: false }).limit(400);
       // 믿을 수 있는 사진만 '오늘 모습'으로: 직원이 확인한 사진 > 지문으로 확실히 맞힌 사진
@@ -624,8 +641,8 @@ Deno.serve(async (req) => {
       for (const p of today ?? []) {
         if (p.dog_ids.length !== 1) continue; // 한 마리만 나온 사진만 써야 헷갈리지 않음
         const d = p.dog_ids[0];
-        if (p.confidence === "manual") { if (!latest.has(d)) latest.set(d, p.thumb_path); }
-        else if (/^지문: (?!같은 장면)/.test(p.ai_note ?? "") && !fpLook.has(d)) fpLook.set(d, p.thumb_path);
+        if (p.confidence === "manual") { if (!latest.has(d)) latest.set(d, p.crop_path || p.thumb_path); }
+        else if (/^지문: (?!같은 장면)/.test(p.ai_note ?? "") && !fpLook.has(d)) fpLook.set(d, p.crop_path || p.thumb_path);
       }
       for (const [d, path] of fpLook) if (!latest.has(d)) latest.set(d, path);
       const looks = refs.map((d, i) => ({ n: i + 1, name: `${d.name}${d.breed ? ` (${d.breed})` : ""}`, path: latest.get(d.id) })).filter((x) => x.path);
@@ -643,10 +660,8 @@ Deno.serve(async (req) => {
       }
     }
 
-    const targetBytes = await download(supa, "photos", photo.thumb_path);
     if (fpHint) content.push({ type: "text", text: fpHint });
-    content.push({ type: "text", text: "New photo to classify:" });
-    content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: encodeBase64(targetBytes) } });
+    await pushNewPhoto(supa, content, photo);
 
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",

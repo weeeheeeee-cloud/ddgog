@@ -82,6 +82,16 @@ const shuffle = <T>(a: T[]) => { const b = [...a]; for (let i = b.length - 1; i 
 
 const URL = Deno.env.get("SUPABASE_URL")!;
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
+// 강아지 부분 잘라 두기 (얼굴을 크게 비교하려고). 실패해도 분류는 그대로 진행
+async function ensureCrop(key: string, id: string) {
+  try {
+    await fetch(`${URL}/functions/v1/crop`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-worker-key": key, apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "" },
+      body: JSON.stringify({ photo_id: id }),
+    });
+  } catch { /* 건너뜀 */ }
+}
 const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
 function hamming(a: string | null, b: string | null) {
@@ -138,6 +148,7 @@ Deno.serve(async (req) => {
     }
     await Promise.all(groups.map(async (g) => {
       const rep = g.reduce((m, x) => ((x.sharp ?? 0) > (m.sharp ?? 0) ? x : m), g[0]);
+      await ensureCrop(k.key, rep.id);
       let ok = false;
       for (let t = 0; t < 3 && !ok; t++) {
         const r = await fetch(`${URL}/functions/v1/classify`, {
@@ -185,6 +196,7 @@ Deno.serve(async (req) => {
         // 앞 묶음에서 연속 촬영으로 이미 넣었으면 건너뜀
         const { data: cur } = await admin.from("photos").select("status, pass2").eq("id", id).single();
         if (!cur || cur.status !== "review" || cur.pass2) return;
+        await ensureCrop(k.key, id);
         let ok = false;
         for (let t = 0; t < 2 && !ok; t++) {
           const r = await fetch(`${URL}/functions/v1/classify`, {
