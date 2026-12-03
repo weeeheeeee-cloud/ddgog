@@ -1504,3 +1504,19 @@ input, select, textarea { max-width: 100%; min-width: 0; }
 .ai-status .spin{width:18px;height:18px;border:3px solid #c9d9f5;border-top-color:#003B89;border-radius:50%;animation:spin .9s linear infinite;flex:none}
 .ai-status b{color:#003B89}
 .ai-status small{display:block;color:#64748b;margin-top:2px}
+
+/* 형제견 나누기 */
+.fam{border:1px solid #e5e7eb;border-radius:12px;padding:12px;margin:12px 0}
+.fam.done{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fam h3{margin:0 0 8px}
+.fam-ab{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px}
+.fam-ab input{width:120px}
+.fam-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;margin-bottom:10px}
+.fam-ph{position:relative;padding:0;border:3px solid #ccc;border-radius:8px;overflow:hidden;background:#fff;aspect-ratio:1}
+.fam-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.fam-ph i{position:absolute;left:4px;top:4px;font-style:normal;font-weight:700;font-size:12px;background:#fff;border-radius:6px;padding:1px 6px}
+.fam-ph.who-A{border-color:#003B89}.fam-ph.who-A i{background:#003B89;color:#fff}
+.fam-ph.who-B{border-color:#FCCC00}.fam-ph.who-B i{background:#FCCC00;color:#111}
+.fam-ph.who-both{border-color:#16a34a}.fam-ph.who-both i{background:#16a34a;color:#fff}
+.fam-ph.who-none{opacity:.45}
+@media (max-width:640px){.fam-ab{grid-template-columns:1fr}}

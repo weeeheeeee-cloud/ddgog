@@ -285,9 +285,31 @@ Deno.serve(async (req) => {
     q = q.eq("auto", false);
   }
   let { data: dogs } = await q;
-  // 직원이 '이 아이 아님'으로 뺀 아이는 이 사진의 후보에서 제외
+  // 형제견(가족): 한 이름으로 등록된 두 마리는 한 마리씩 따로 비교하고, 결과는 가족(부모) 폴더로 넣음
+  const parentOf = new Map<string, string>();
+  const toParent = (xs: string[]) => [...new Set(xs.map((id) => parentOf.get(id) ?? id))];
+  {
+    const base = dogs ?? [];
+    const { data: kids } = base.length
+      ? await supa.from("dogs").select("id, name, breed, auto, note, tips, tips_ai, features, face_ai, ref_path, parent_id, dog_refs(path, created_at)")
+        .in("parent_id", base.map((d) => d.id)).eq("active", true)
+      : { data: [] };
+    const fam = new Map<string, typeof base>();
+    for (const k of kids ?? []) if ((k.dog_refs ?? []).length || k.ref_path) { if (!fam.has(k.parent_id)) fam.set(k.parent_id, []); fam.get(k.parent_id)!.push(k); }
+    for (const [pid, ks] of [...fam]) if (ks.length < 2) fam.delete(pid); // 두 마리 다 대표 사진이 있을 때만 나눠서 비교
+    if (fam.size) {
+      const pname = new Map(base.map((d) => [d.id, d.name]));
+      const out = base.filter((d) => !fam.has(d.id));
+      for (const [pid, ks] of fam) for (const k of ks) {
+        parentOf.set(k.id, pid);
+        out.push({ ...k, name: `${k.name} (${pname.get(pid)} 가족 중 한 마리)` });
+      }
+      dogs = out;
+    }
+  }
+  // 직원이 '이 아이 아님'으로 뺀 아이는 이 사진의 후보에서 제외 (가족이면 그 가족 두 마리 모두)
   const notDogs: string[] = Array.isArray(photo.not_dogs) ? photo.not_dogs : [];
-  if (notDogs.length) dogs = (dogs ?? []).filter((d) => !notDogs.includes(d.id));
+  if (notDogs.length) dogs = (dogs ?? []).filter((d) => !notDogs.includes(d.id) && !notDogs.includes(parentOf.get(d.id) ?? ""));
   // 학습 모드(명단 없음): 지문으로 전체 중 가장 닮은 16마리만 후보로 (흰 아이들처럼 서로 닮은 무리가 많아 넉넉히) → 아이당 대표 사진을 많이 볼 수 있어 정확해짐
   let practice = false;
   if (!only && !(assigned && assigned.length) && !recheck && photo.vec && (dogs ?? []).length > 12) {
@@ -317,12 +339,12 @@ Deno.serve(async (req) => {
     // 유치원 명단 DB: 휴면 아이는 (오늘 출석 명단에 없으면) 대조에서 뺌, 견종·몸무게·나이·성별은 구분 단서로
     const named = (dogs ?? []).filter((d) => !d.auto);
     const { data: kms } = named.length
-      ? await supa.from("kinder_members").select("dog_id, breed, weight, gender, birthday, dormant, active").in("dog_id", named.map((d) => d.id))
+      ? await supa.from("kinder_members").select("dog_id, breed, weight, gender, birthday, dormant, active").in("dog_id", toParent(named.map((d) => d.id)))
       : { data: [] };
     const km = new Map<string, { breed: string | null; weight: number | null; gender: string | null; birthday: string | null; dormant: boolean; active: boolean }>();
     for (const k of kms ?? []) if (k.dog_id && !km.has(k.dog_id)) km.set(k.dog_id, k);
     const onRoll = new Set((assigned ?? []).map((a) => a.dog_id));
-    const pool0 = named.filter((d) => { const k = km.get(d.id); return !(k?.dormant && !onRoll.has(d.id)); });
+    const pool0 = named.filter((d) => { const pid = parentOf.get(d.id) ?? d.id; const k = km.get(pid); return !(k?.dormant && !onRoll.has(pid)); });
     if (!pool0.length && !pass2) return json({ preview: true, dog_ids: [], sure: [], note: "비교할 아이가 없어요", rotation: 0, new_dog: false });
 
     // 오늘 확인한 한 마리 사진
@@ -400,7 +422,7 @@ Deno.serve(async (req) => {
           "(same grooming, same clothes, same size and coat today), then with the (older) album photo. Choose the dog whose folder the new photo fits best.\nReference dogs (today's attendance):"
         : "If none truly matches, reply \"dogs\": [].\nReference dogs (today's attendance):") }];
     cand.forEach((d, i) => {
-      const k = km.get(d.id);
+      const k = parentOf.has(d.id) ? null : km.get(d.id); // 가족은 유치원 명단 정보가 두 마리 합쳐져 있어 쓰지 않음
       const roster = k ? [k.breed, k.weight ? `${k.weight}kg` : "", age(k.birthday), k.gender === "M" ? "수컷" : k.gender === "F" ? "암컷" : ""].filter(Boolean).join(", ") : "";
       const tips = [d.tips, d.tips_ai].filter(Boolean).join(" / ");
       content.push({ type: "text", text: `[${i + 1}] ${d.name}${d.breed ? ` (${d.breed})` : ""}${d.note ? ` — ${d.note}` : ""}${roster ? ` | 유치원 명단: ${roster}` : ""}${d.face_ai ? ` | 얼굴형: ${d.face_ai}` : ""}${tips ? ` | 구분: ${tips}` : ""}` +
@@ -433,16 +455,16 @@ Deno.serve(async (req) => {
     const out = await res.json();
     const parsed = parseReply((out.content ?? []).map((c: { text?: string }) => c.text ?? "").join(""));
     const nums: number[] = Array.isArray(parsed.dogs) ? parsed.dogs.map(Number) : [];
-    const ids = [...new Set(nums.filter((n) => n >= 1 && n <= cand.length).map((n) => cand[n - 1].id))];
+    const ids = toParent([...new Set(nums.filter((n) => n >= 1 && n <= cand.length).map((n) => cand[n - 1].id))]);
     const sureNums: number[] = Array.isArray(parsed.sure) ? parsed.sure.map(Number) : (parsed.confidence === "high" ? nums : []);
-    const sure = [...new Set(sureNums.filter((n) => n >= 1 && n <= cand.length).map((n) => cand[n - 1].id))];
+    const sure = toParent([...new Set(sureNums.filter((n) => n >= 1 && n <= cand.length).map((n) => cand[n - 1].id))]);
     const rot = [0, 90, 180, 270].includes(Number(parsed.rotate)) ? Number(parsed.rotate) : 0;
     if (pass2) {
       // 2차는 한 사진을 한 아이 폴더에만 넣음 (여기저기 중복으로 넣지 않음)
       let final = ids.length ? [ids[0]] : [];
       let note2 = typeof parsed.note === "string" ? parsed.note : "";
       // 그래도 못 고르면 오늘 명단에서 지문이 가장 닮은 아이로 (모르는 아이 칸으로 보내지 않음)
-      if (!final.length && cand.length) { final = [cand[0].id]; note2 = `가장 닮은 아이로 넣음${note2 ? `: ${note2}` : ""}`; }
+      if (!final.length && cand.length) { final = toParent([cand[0].id]); note2 = `가장 닮은 아이로 넣음${note2 ? `: ${note2}` : ""}`; }
       return await savePass2(supa, photo, final, sure, note2, onRoll, notDogs, parsed.fitness === true);
     }
     return json({ preview: true, today: true, dog_ids: ids, sure, note: typeof parsed.note === "string" ? parsed.note.slice(0, 200) : null, rotation: rot, new_dog: parsed.new_dog === true });
@@ -470,7 +492,8 @@ Deno.serve(async (req) => {
     const cfg = { enabled: true, twin: 0.95, dog: 0.86, margin: 0.07, min_n: 2, dog2: 0.78, margin2: 0.15, ...(st?.value ?? {}) };
     if (cfg.enabled) {
       const named = refs.filter((d) => !d.auto);
-      const finish = async (ids: string[], note: string) => {
+      const finish = async (ids0: string[], note: string) => {
+        const ids = toParent(ids0);
         if (preview) return json({ preview: true, dog_ids: ids, sure: ids, note, rotation: null, by: "fingerprint" });
         await supa.from("photos").update({ dog_ids: ids, status: "done", confidence: "high", ai_note: note, claimed_at: null }).eq("id", photoId).or("confidence.is.null,confidence.neq.manual");
         return json({ status: "done", dog_ids: ids, by: "fingerprint" });
@@ -478,7 +501,7 @@ Deno.serve(async (req) => {
       // 1) 오늘 이미 분류된 거의 같은 장면 사진
       const { data: tw } = await supa.rpc("fp_twin", { q: photo.vec, p_day: photo.day, p_photo: photoId });
       const t = tw?.[0];
-      if (t && t.sim >= cfg.twin && t.dog_ids.every((id: string) => refs.some((d) => d.id === id))) {
+      if (t && t.sim >= cfg.twin && t.dog_ids.every((id: string) => refs.some((d) => d.id === id || parentOf.get(d.id) === id))) {
         return await finish(t.dog_ids, `지문: 같은 장면 사진과 일치 (${t.sim.toFixed(2)})`);
       }
       // 2) 아이별 지문
@@ -668,6 +691,8 @@ Deno.serve(async (req) => {
         ids = ids.filter((id) => !drop.includes(id));
       }
     }
+    // 형제견은 가족(부모) 폴더로
+    if (parentOf.size) { ids = toParent(ids); for (const id of [...sureIds]) { const p = parentOf.get(id); if (p) { sureIds.delete(id); sureIds.add(p); } } }
     // 닮은 후보가 있으면 가장 닮은 아이에게 넣고(확신 못 하면 confidence low → '확인' 표시), 명확히 아닌 아이에게는 넣지 않음
     const status = ids.length ? "done" : "review";
     const allSure = ids.length > 0 && ids.every((id) => sureIds.has(id));

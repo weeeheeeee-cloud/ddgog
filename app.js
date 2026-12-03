@@ -472,7 +472,9 @@ async function loadDogs() {
   (data || []).forEach((d) => (d.dog_refs || []).sort((a, b) => a.created_at.localeCompare(b.created_at)));
   const autos = (data || []).filter((d) => d.auto);
   if (autos.length) purgeAutoGroups(autos.map((d) => d.id));
-  state.dogs = (data || []).filter((d) => !d.auto).sort(dogOrder);
+  // 형제견을 나눈 한 마리씩(자식)은 분류할 때만 쓰고 화면 명단에는 가족 이름 하나만
+  state.kids = (data || []).filter((d) => !d.auto && d.parent_id);
+  state.dogs = (data || []).filter((d) => !d.auto && !d.parent_id).sort(dogOrder);
 }
 // '새 강아지' 그룹은 더 이상 쓰지 않음: 남아 있으면 지우고 사진은 '모르는 아이'로 돌림
 async function purgeAutoGroups(ids) {
@@ -646,7 +648,7 @@ async function render() {
     await m.renderPickup({ sb, toast, esc, owner: !!state.owner, root: $("#tab-pickup"), onSeen: () => $("#pk-dot")?.classList.add("hidden") });
   }
   else if (state.tab === "admin" && state.owner === false) { state.tab = "board"; return render(); }
-  else if (state.tab === "admin") { renderStaff(); renderUpLinks(); renderDdLinks(); loadPractice(); }
+  else if (state.tab === "admin") { renderStaff(); renderUpLinks(); renderDdLinks(); loadPractice(); renderFamily(); }
   renderSide();
 }
 
@@ -4164,6 +4166,88 @@ $("#pw-form")?.addEventListener("submit", async (e) => {
 // ---- 다이얼독 알림장 임시저장 북마크
 const siteBase = () => `${location.origin}${location.pathname.replace(/[^/]*$/, "")}`;
 const ddBookmarklet = (t) => `javascript:(()=>{window.__DDG_TOKEN='${t}';var s=document.createElement('script');s.src='${siteBase()}dd-push.js?v='+Date.now();document.body.appendChild(s)})()`;
+// ---- 형제견 나누기: AI가 나눠 둔 대표 사진(family_split)을 확인하고 한 마리씩 등록
+const famEdit = new Map(); // dog_id → { photos, a_name, b_name }
+async function renderFamily() {
+  const box = $("#family-list");
+  if (!box) return;
+  const { data: rows } = await sb.from("family_split").select("*").order("created_at");
+  if (!rows?.length) { box.innerHTML = `<p class="muted small">나눌 형제견이 없어요.</p>`; return; }
+  const kidsOf = (pid) => (state.kids || []).filter((k) => k.parent_id === pid);
+  const thumb = await signed("refs", rows.flatMap((r) => (r.photos || []).map((p) => p.path)));
+  const LABEL = { A: "A", B: "B", both: "둘 다", none: "빼기" };
+  box.innerHTML = rows.map((r) => {
+    const parent = dogById(r.dog_id);
+    if (!parent) return "";
+    const kids = kidsOf(r.dog_id);
+    if (r.done || kids.length) {
+      return `<div class="fam done"><b>${esc(parent.name)}</b> → ${kids.map((k) => `${esc(k.name.replace(parent.name + "·", ""))} <small class="muted">(대표 사진 ${(k.dog_refs || []).length}장)</small>`).join(" · ")}
+        <button class="btn ghost mini" data-fam-undo="${r.dog_id}">되돌리기</button></div>`;
+    }
+    const ed = famEdit.get(r.dog_id) || { photos: (r.photos || []).map((p) => ({ ...p })), a_name: r.a_name || "", b_name: r.b_name || "" };
+    famEdit.set(r.dog_id, ed);
+    const cnt = (w) => ed.photos.filter((p) => p.who === w || (p.who === "both" && w !== "none")).length;
+    return `<div class="fam" data-fam="${r.dog_id}">
+      <h3>${esc(parent.name)}</h3>
+      <div class="fam-ab">
+        <label><b>A</b> <input data-fam-name="a" value="${esc(ed.a_name)}" placeholder="이름 (예: 코코)"> <small class="muted">${cnt("A")}장</small><br><small>${esc(r.a_desc || "")}</small></label>
+        <label><b>B</b> <input data-fam-name="b" value="${esc(ed.b_name)}" placeholder="이름 (예: 지몽)"> <small class="muted">${cnt("B")}장</small><br><small>${esc(r.b_desc || "")}</small></label>
+      </div>
+      <div class="fam-grid">${ed.photos.map((p, i) => `<button class="fam-ph who-${p.who}" data-fam-ph="${i}"><img src="${thumb(p.path)}" alt=""><i>${LABEL[p.who] || p.who}</i></button>`).join("")}</div>
+      <div class="row"><button class="btn sm" data-fam-ok="${r.dog_id}">확정 (두 마리로 나누기)</button></div>
+    </div>`;
+  }).join("");
+  $$("[data-fam]", box).forEach((el) => {
+    const id = el.dataset.fam, ed = famEdit.get(id);
+    $$("[data-fam-name]", el).forEach((inp) => inp.addEventListener("input", () => { ed[inp.dataset.famName + "_name"] = inp.value.trim(); }));
+    $$("[data-fam-ph]", el).forEach((b) => b.addEventListener("click", () => {
+      const p = ed.photos[+b.dataset.famPh];
+      const order = ["A", "B", "both", "none"];
+      p.who = order[(order.indexOf(p.who) + 1) % order.length];
+      renderFamily();
+    }));
+  });
+  $$("[data-fam-ok]", box).forEach((b) => b.addEventListener("click", () => confirmFamily(b.dataset.famOk)));
+  $$("[data-fam-undo]", box).forEach((b) => b.addEventListener("click", () => undoFamily(b.dataset.famUndo)));
+}
+async function confirmFamily(pid) {
+  const ed = famEdit.get(pid), parent = dogById(pid);
+  if (!ed || !parent) return;
+  if (!ed.a_name || !ed.b_name) { toast("A·B 이름을 둘 다 적어 주세요"); return; }
+  const forA = ed.photos.filter((p) => p.who === "A" || p.who === "both");
+  const forB = ed.photos.filter((p) => p.who === "B" || p.who === "both");
+  if (!forA.length || !forB.length) { toast("A·B 모두 사진이 한 장 이상 있어야 해요"); return; }
+  if (!confirm(`${parent.name}을(를) ${ed.a_name}(${forA.length}장) · ${ed.b_name}(${forB.length}장)으로 나눌까요?\n폴더와 알림장은 지금처럼 '${parent.name}' 하나로 나가요.`)) return;
+  const { data: row } = await sb.from("family_split").select("a_desc, b_desc").eq("dog_id", pid).single();
+  const { data: kids, error } = await sb.from("dogs").insert([
+    // 이름에 가족 이름을 붙여 둠 (다이얼독 가져오기 등에서 다른 '코코'와 섞이지 않게)
+    { name: `${parent.name}·${ed.a_name}`, note: row?.a_desc || null, parent_id: pid, active: true, auto: false, ref_path: forA[0].path },
+    { name: `${parent.name}·${ed.b_name}`, note: row?.b_desc || null, parent_id: pid, active: true, auto: false, ref_path: forB[0].path },
+  ]).select("id, name");
+  if (error || kids?.length !== 2) { toast("등록하지 못했어요"); return; }
+  const ids = [...new Set([...forA, ...forB].map((p) => p.ref_id))];
+  const { data: src } = await sb.from("dog_refs").select("id, path, vec").in("id", ids);
+  const byId = new Map((src || []).map((r) => [r.id, r]));
+  const rowsFor = (list, kid, both) => list.map((p) => byId.get(p.ref_id)).filter(Boolean)
+    .map((r) => ({ dog_id: kid, path: r.path, vec: r.vec, dog_count: both.has(r.id) ? 2 : 1 }));
+  const bothIds = new Set(ed.photos.filter((p) => p.who === "both").map((p) => p.ref_id));
+  const { error: e2 } = await sb.from("dog_refs").insert([...rowsFor(forA, kids[0].id, bothIds), ...rowsFor(forB, kids[1].id, bothIds)]);
+  if (e2) { await sb.from("dogs").delete().in("id", kids.map((k) => k.id)); toast("대표 사진을 옮기지 못했어요"); return; }
+  await sb.from("family_split").update({ done: true, a_name: ed.a_name, b_name: ed.b_name, photos: ed.photos }).eq("dog_id", pid);
+  famEdit.delete(pid);
+  await loadDogs();
+  toast(`${parent.name}을(를) 두 마리로 나눴어요`);
+  renderFamily();
+}
+async function undoFamily(pid) {
+  const parent = dogById(pid);
+  if (!confirm(`${parent?.name || ""} 나누기를 되돌릴까요? 한 마리씩 등록한 것만 지우고, 가족 이름과 원래 대표 사진은 그대로 있어요.`)) return;
+  const kids = (state.kids || []).filter((k) => k.parent_id === pid).map((k) => k.id);
+  if (kids.length) await sb.from("dogs").delete().in("id", kids);
+  await sb.from("family_split").update({ done: false }).eq("dog_id", pid);
+  await loadDogs();
+  renderFamily();
+}
 async function renderDdLinks() {
   const box = $("#dd-links");
   if (!box) return;
