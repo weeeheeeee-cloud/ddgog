@@ -708,7 +708,7 @@ function drawAiStatus(left = aiLeftLocal()) {
     el.innerHTML = `<i class="spin"></i><div><b>AI가 사진을 분류하는 중이에요</b> · 남은 사진 ${left}장${done ? ` · 완료 ${done}장` : ""}
       <small>분류가 끝날 때까지 폴더 사진이 바뀔 수 있어요. 끝나면 자동으로 새로 보여 줘요.</small></div>`;
   }
-  if (show && !aiStat.timer) aiStat.timer = setInterval(pollAiStatus, 15000);
+  if (show && !aiStat.timer) aiStat.timer = setInterval(pollAiStatus, 45000);
   if (!show && aiStat.timer) { clearInterval(aiStat.timer); aiStat.timer = null; }
 }
 async function pollAiStatus() {
