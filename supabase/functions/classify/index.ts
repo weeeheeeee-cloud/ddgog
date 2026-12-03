@@ -394,7 +394,10 @@ Deno.serve(async (req) => {
         ? "FINAL PASS — THIS PHOTO MUST GO TO SOMEONE: the main dog is on today's attendance list, so you MUST pick the ONE most likely dog from the candidates below, " +
           "even if you are not sure (then leave it out of \"sure\"). Never reply with an empty \"dogs\" and never use new_dog. " +
           "Put the MAIN dog FIRST in \"dogs\". NEVER list several dogs just because you cannot decide between them — choose the single best one. " +
-          "List a second dog ONLY if a second, DIFFERENT dog is really in the photo with its face clearly visible, and only if you are sure who it is.\nReference dogs (today's attendance):"
+          "List a second dog ONLY if a second, DIFFERENT dog is really in the photo with its face clearly visible, and only if you are sure who it is. " +
+          "ONE EXCEPTION: if the main dog's COAT COLOUR or BREED clearly cannot be ANY candidate (e.g. an orange/cream Pomeranian when every Pomeranian candidate is white, " +
+          "or a long-haired dog when every similar candidate is short-haired), it is a dog that is missing from today's list — then reply \"dogs\": [] and \"not_on_list\": true. " +
+          "Use this only for a clear colour/breed mismatch, not when you are merely unsure.\nReference dogs (today's attendance):"
         : "If none truly matches, reply \"dogs\": [].\nReference dogs (today's attendance):") }];
     cand.forEach((d, i) => {
       const k = km.get(d.id);
@@ -438,6 +441,8 @@ Deno.serve(async (req) => {
       // 한 아이를 여러 아이에게 넣지 않음: 주인공(맨 앞) 1마리 + 확실한 다른 아이만
       let final = ids.length ? [ids[0], ...ids.slice(1).filter((id) => sure.includes(id))] : [];
       let note2 = typeof parsed.note === "string" ? parsed.note : "";
+      // 털색·견종이 오늘 명단 누구와도 확실히 안 맞으면 (흰 포메만 있는데 주황 포메 등) 억지로 넣지 않고 명단 밖 아이 확인 → '명단에 없는 아이' 칸
+      if (parsed.not_on_list === true && !sure.length) return await savePass2(supa, photo, [], [], note2, onRoll, notDogs, parsed.fitness === true);
       // 그래도 못 고르면 오늘 명단에서 지문이 가장 닮은 아이로 (모르는 아이 칸으로 보내지 않음)
       if (!final.length && cand.length) { final = [cand[0].id]; note2 = `가장 닮은 아이로 넣음${note2 ? `: ${note2}` : ""}`; }
       return await savePass2(supa, photo, final, sure, note2, onRoll, notDogs, parsed.fitness === true);
