@@ -167,7 +167,7 @@ Deno.serve(async (req) => {
   // ---- 2차: 1차(확실한 것만 넣기)가 다 끝난 뒤, 보류한 사진을 자동으로 다시 넣음 (명단이 있는 날만)
   //  ① 피트니스 연속 촬영: 피트니스 사진끼리 25초 안에 확실한 사진이 있고 모두 같은 아이면 그 아이로 (AI 비용 없음)
   //  ② 남은 사진: 명단·유치원 명단 DB·DB 대표 사진·오늘 이미 분류된 사진을 기준으로 AI가 한 번 더 (classify pass2)
-  //  ③ 그래도 없으면 명단 밖 아이인지 확인 → '명단에 없는 아이' 칸으로
+  //  ③ 명단 안의 한 아이에게 꼭 넣음 (모르는 아이 칸을 만들지 않음, 한 사진은 한 폴더에만)
   let p2 = 0, burst = 0;
   const { count: hasRoll } = await admin.from("assignments").select("dog_id", { count: "exact", head: true }).eq("day", day);
   const { count: waitingNow } = await admin.from("photos").select("id", { count: "exact", head: true }).eq("day", day).in("status", ["pending", "working"]);
@@ -195,8 +195,7 @@ Deno.serve(async (req) => {
           ok = r.ok;
           if (!ok) await new Promise((s) => setTimeout(s, 3000));
         }
-        // 계속 실패하면 같은 사진에 비용이 반복되지 않게 2차 끝으로 표시
-        if (!ok) await admin.from("photos").update({ pass2: true }).eq("id", id).eq("status", "review");
+        // 실패하면 표시하지 않고 다음 차례에 다시 시도 (모르는 아이 칸에 남기지 않음)
         p2++;
       }));
       burst += await propagateBursts(admin, day);

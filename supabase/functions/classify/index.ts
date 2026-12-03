@@ -348,7 +348,8 @@ Deno.serve(async (req) => {
       for (const x of m ?? []) fpSim.set(x.dog_id, Math.max(x.ref_sim ?? 0, x.today_sim ?? 0));
     }
     // 2차(꼭 한 아이로 넣음)는 닮은 아이가 빠지지 않게 후보를 넓게 (12마리 × 2장 = 같은 24장)
-    const K = pass2 ? 12 : 8, PER = pass2 ? 2 : 3;
+    // 2차는 그 아이 폴더에 오늘 이미 들어간 사진을 2장씩 보고 비교 (10마리 × 3장 = 30장)
+    const K = pass2 ? 10 : 8, PER = 3;
     const ranked = pool0.map((d) => ({ d, sim: fpSim.get(d.id) ?? 0 }))
       .filter((x) => byDog.has(x.d.id) || (x.d.dog_refs ?? []).length || x.d.ref_path)
       .sort((a, b) => b.sim - a.sim).slice(0, K);
@@ -394,10 +395,9 @@ Deno.serve(async (req) => {
         ? "FINAL PASS — THIS PHOTO MUST GO TO SOMEONE: the main dog is on today's attendance list, so you MUST pick the ONE most likely dog from the candidates below, " +
           "even if you are not sure (then leave it out of \"sure\"). Never reply with an empty \"dogs\" and never use new_dog. " +
           "Put the MAIN dog FIRST in \"dogs\". NEVER list several dogs just because you cannot decide between them — choose the single best one. " +
-          "List a second dog ONLY if a second, DIFFERENT dog is really in the photo with its face clearly visible, and only if you are sure who it is. " +
-          "ONE EXCEPTION: if the main dog's COAT COLOUR or BREED clearly cannot be ANY candidate (e.g. an orange/cream Pomeranian when every Pomeranian candidate is white, " +
-          "or a long-haired dog when every similar candidate is short-haired), it is a dog that is missing from today's list — then reply \"dogs\": [] and \"not_on_list\": true. " +
-          "Use this only for a clear colour/breed mismatch, not when you are merely unsure.\nReference dogs (today's attendance):"
+          "Answer with exactly ONE dog in \"dogs\" — the photo goes into ONE folder only. " +
+          "The (today) photos of each candidate are the photos ALREADY IN THAT DOG'S FOLDER TODAY: compare the new photo with them first " +
+          "(same grooming, same clothes, same size and coat today), then with the (older) album photo. Choose the dog whose folder the new photo fits best.\nReference dogs (today's attendance):"
         : "If none truly matches, reply \"dogs\": [].\nReference dogs (today's attendance):") }];
     cand.forEach((d, i) => {
       const k = km.get(d.id);
@@ -438,11 +438,9 @@ Deno.serve(async (req) => {
     const sure = [...new Set(sureNums.filter((n) => n >= 1 && n <= cand.length).map((n) => cand[n - 1].id))];
     const rot = [0, 90, 180, 270].includes(Number(parsed.rotate)) ? Number(parsed.rotate) : 0;
     if (pass2) {
-      // 한 아이를 여러 아이에게 넣지 않음: 주인공(맨 앞) 1마리 + 확실한 다른 아이만
-      let final = ids.length ? [ids[0], ...ids.slice(1).filter((id) => sure.includes(id))] : [];
+      // 2차는 한 사진을 한 아이 폴더에만 넣음 (여기저기 중복으로 넣지 않음)
+      let final = ids.length ? [ids[0]] : [];
       let note2 = typeof parsed.note === "string" ? parsed.note : "";
-      // 털색·견종이 오늘 명단 누구와도 확실히 안 맞으면 (흰 포메만 있는데 주황 포메 등) 억지로 넣지 않고 명단 밖 아이 확인 → '명단에 없는 아이' 칸
-      if (parsed.not_on_list === true && !sure.length) return await savePass2(supa, photo, [], [], note2, onRoll, notDogs, parsed.fitness === true);
       // 그래도 못 고르면 오늘 명단에서 지문이 가장 닮은 아이로 (모르는 아이 칸으로 보내지 않음)
       if (!final.length && cand.length) { final = [cand[0].id]; note2 = `가장 닮은 아이로 넣음${note2 ? `: ${note2}` : ""}`; }
       return await savePass2(supa, photo, final, sure, note2, onRoll, notDogs, parsed.fitness === true);
