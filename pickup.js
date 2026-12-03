@@ -562,6 +562,27 @@ function openDogForm(dog) {
     if (!row.name) { toast("이름을 넣어 주세요"); return; }
     row.fixed_days = row.kind === "occasional" ? [] : $$("[data-fx].on", ov).map((b) => +b.dataset.fx).sort(); // 가끔(1회성)은 고정 요일 없음
     if (dog) row.active = $("[data-active]", ov).checked;
+    // 새로 추가하는데 같은 이름 아이가 이미 있으면 (바로 추가로 먼저 만든 아이 등) 그 아이에 정보를 넣을지 물어봄
+    if (!dog) {
+      const same = ps.dogs.filter((d) => nkey(d.name) === nkey(row.name));
+      if (same.length) {
+        const label = (d) => `${d.name}${d.phone ? ` · ${d.phone}` : ""}${d.address ? ` · ${d.address}` : " · 정보 없음"}`;
+        const v = prompt(`'${row.name}' 이름의 아이가 이미 있어요. 같은 아이면 번호를 눌러 주세요 — 그 아이에 지금 쓴 정보를 넣어요.\n` +
+          same.map((d, i) => `${i + 1}. ${label(d)}`).join("\n") + `\n0. 다른 아이 (새로 따로 만들기)`, "1");
+        if (v === null) return;
+        const hit = same[+v - 1];
+        if (hit) {
+          const upd = { kind: row.kind };
+          for (const k of ["owner_name", "phone", "address", "note"]) if (row[k]) upd[k] = row[k];
+          if (row.fixed_days.length) upd.fixed_days = row.fixed_days;
+          const { error } = await C.sb.from("pd_dogs").update(upd).eq("id", hit.id);
+          if (error) { toast("저장하지 못했어요"); return; }
+          close(); await load(); draw();
+          toast(`${hit.name}에 정보를 넣었어요`);
+          return;
+        }
+      }
+    }
     const q = dog ? C.sb.from("pd_dogs").update(row).eq("id", dog.id).select().single() : C.sb.from("pd_dogs").insert(row).select().single();
     const { data, error } = await q;
     if (error) { toast("저장하지 못했어요"); return; }
