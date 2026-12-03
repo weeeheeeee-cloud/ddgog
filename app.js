@@ -4216,23 +4216,20 @@ async function confirmFamily(pid) {
   if (!ed.a_name || !ed.b_name) { toast("A·B 이름을 둘 다 적어 주세요"); return; }
   const forA = ed.photos.filter((p) => p.who === "A" || p.who === "both");
   const forB = ed.photos.filter((p) => p.who === "B" || p.who === "both");
-  if (!forA.length || !forB.length) { toast("A·B 모두 사진이 한 장 이상 있어야 해요"); return; }
+  if (!forA.length || !ed.photos.some((p) => p.who === "B")) { toast("A·B 모두 사진이 한 장 이상 있어야 해요"); return; }
   if (!confirm(`${parent.name}을(를) ${ed.a_name}(${forA.length}장) · ${ed.b_name}(${forB.length}장)으로 나눌까요?\n폴더와 알림장은 지금처럼 '${parent.name}' 하나로 나가요.`)) return;
   const { data: row } = await sb.from("family_split").select("a_desc, b_desc").eq("dog_id", pid).single();
   const { data: kids, error } = await sb.from("dogs").insert([
     // 이름에 가족 이름을 붙여 둠 (다이얼독 가져오기 등에서 다른 '코코'와 섞이지 않게)
     { name: `${parent.name}·${ed.a_name}`, note: row?.a_desc || null, parent_id: pid, active: true, auto: false, ref_path: forA[0].path },
-    { name: `${parent.name}·${ed.b_name}`, note: row?.b_desc || null, parent_id: pid, active: true, auto: false, ref_path: forB[0].path },
+    { name: `${parent.name}·${ed.b_name}`, note: row?.b_desc || null, parent_id: pid, active: true, auto: false, ref_path: (forB.find((p) => p.who === "B") || forB[0]).path },
   ]).select("id, name");
   if (error || kids?.length !== 2) { toast("등록하지 못했어요"); return; }
-  const ids = [...new Set([...forA, ...forB].map((p) => p.ref_id))];
-  const { data: src } = await sb.from("dog_refs").select("id, path, vec").in("id", ids);
-  const byId = new Map((src || []).map((r) => [r.id, r]));
-  const rowsFor = (list, kid, both) => list.map((p) => byId.get(p.ref_id)).filter(Boolean)
-    .map((r) => ({ dog_id: kid, path: r.path, vec: r.vec, dog_count: both.has(r.id) ? 2 : 1 }));
-  const bothIds = new Set(ed.photos.filter((p) => p.who === "both").map((p) => p.ref_id));
-  const { error: e2 } = await sb.from("dog_refs").insert([...rowsFor(forA, kids[0].id, bothIds), ...rowsFor(forB, kids[1].id, bothIds)]);
-  if (e2) { await sb.from("dogs").delete().in("id", kids.map((k) => k.id)); toast("대표 사진을 옮기지 못했어요"); return; }
+  // 대표 사진은 같은 사진을 두 곳에 둘 수 없어서 한 마리에게 옮김 ('둘 다' 사진은 A에게)
+  const moveTo = async (list, kid, cnt) => { const ids = list.map((p) => p.ref_id); return ids.length ? sb.from("dog_refs").update({ dog_id: kid, dog_count: cnt }).in("id", ids).eq("dog_id", pid) : { error: null }; };
+  const onlyA = ed.photos.filter((p) => p.who === "A"), both = ed.photos.filter((p) => p.who === "both"), onlyB = ed.photos.filter((p) => p.who === "B");
+  const r1 = await moveTo(onlyA, kids[0].id, 1), r2 = await moveTo(both, kids[0].id, 2), r3 = await moveTo(onlyB, kids[1].id, 1);
+  if (r1.error || r2.error || r3.error) { await sb.from("dog_refs").update({ dog_id: pid }).in("dog_id", kids.map((k) => k.id)); await sb.from("dogs").delete().in("id", kids.map((k) => k.id)); toast("대표 사진을 옮기지 못했어요"); return; }
   await sb.from("family_split").update({ done: true, a_name: ed.a_name, b_name: ed.b_name, photos: ed.photos }).eq("dog_id", pid);
   famEdit.delete(pid);
   await loadDogs();
@@ -4243,7 +4240,10 @@ async function undoFamily(pid) {
   const parent = dogById(pid);
   if (!confirm(`${parent?.name || ""} 나누기를 되돌릴까요? 한 마리씩 등록한 것만 지우고, 가족 이름과 원래 대표 사진은 그대로 있어요.`)) return;
   const kids = (state.kids || []).filter((k) => k.parent_id === pid).map((k) => k.id);
-  if (kids.length) await sb.from("dogs").delete().in("id", kids);
+  if (kids.length) {
+    await sb.from("dog_refs").update({ dog_id: pid, dog_count: 1 }).in("dog_id", kids); // 옮겼던 대표 사진을 가족에게 돌려줌
+    await sb.from("dogs").delete().in("id", kids);
+  }
   await sb.from("family_split").update({ done: false }).eq("dog_id", pid);
   await loadDogs();
   renderFamily();
