@@ -3353,7 +3353,7 @@ function doneBanner(msg) {
 function learnVerified(dogIds, final = false) {
   const ids = [...new Set(dogIds)].filter((id) => { const d = dogById(id); return d && !d.auto; });
   if ((!ids.length && !final) || state.practice) return;
-  let q = sb.from("photos").update({ confidence: "manual" }).eq("day", state.day).eq("status", "done").neq("confidence", "manual");
+  let q = sb.from("photos").update({ confidence: "manual" }).eq("day", state.day).eq("status", "done").or("confidence.is.null,confidence.neq.manual");
   if (!final) q = q.overlaps("dog_ids", ids);
   q.then(() => {}, () => {});
 }
