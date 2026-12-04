@@ -28,7 +28,20 @@ const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const md = (d) => d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}(${DOW[dow(d)]})` : "";
 const digits = (s) => String(s || "").replace(/\D/g, "");
 const nightsOf = (ci, co) => { const out = []; for (let d = ci; d && co && d < co; d = addDays(d, 1)) out.push(d); return out; };
-const dogsIn = (label) => Math.max(1, String(label || "").split("/").map((x) => x.trim()).filter(Boolean).length);
+// 형제견을 한 이름으로 쓴 아이(비비모모 등)는 한 이름이어도 여러 마리로 셈
+//  - DB에서 나눠 둔 형제견(자식 등록)이 있으면 그 마리 수
+//  - 아직 안 나눴어도 아래 이름은 2마리
+const FAMILY2 = ["비비모모", "코코지몽", "빵이뚱이", "칸비비", "버터도우", "뽀숑토리", "솔이별이", "하루모니", "바룩로아"];
+const famKey = (n) => String(n || "").replace(/\s*\(.*\)\s*$/, "").replace(/[\s·]/g, "");
+function dogsInName(nm) {
+  const k = famKey(nm);
+  if (!k) return 0;
+  const fam = C?.dogs?.find((d) => !d.auto && famKey(d.name) === k);
+  const kids = fam ? (C?.kids || []).filter((x) => x.parent_id === fam.id).length : 0;
+  if (kids > 1) return kids;
+  return FAMILY2.includes(k) ? 2 : 1;
+}
+const dogsIn = (label) => Math.max(1, String(label || "").split("/").reduce((n, x) => n + dogsInName(x), 0));
 const baseName = (n) => String(n || "").replace(/\s*\(.*\)\s*$/, "").trim();
 const breedOf = (n) => (String(n || "").match(/\(([^)]+)\)\s*$/) || [])[1] || "";
 const STATUS = { booked: "예약 완료", in: "입실 · 투숙 중", out: "퇴실 완료", cancelled: "예약 취소" };

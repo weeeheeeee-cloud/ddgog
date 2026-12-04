@@ -641,7 +641,7 @@ async function render() {
   }
   else if (state.tab === "hotel") {
     const m = await import(`./hotel.js?v=${HOTEL_V}`);
-    await m.renderHotel({ sb, toast, signed, esc, dogs: state.dogs });
+    await m.renderHotel({ sb, toast, signed, esc, dogs: state.dogs, kids: state.kids || [] });
   }
   else if (state.tab === "pickup") {
     const m = await pickupMod();
