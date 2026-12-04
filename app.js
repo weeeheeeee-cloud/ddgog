@@ -3130,6 +3130,46 @@ $("#sheet-ref").addEventListener("click", async (e) => {
   btn.disabled = false; btn.textContent = "⭐ 대표 사진";
 });
 
+// 미용 등으로 모습이 바뀐 사진을 DB(AI 비교용) 대표 사진으로 등록
+//  · 선생님이 고친 사진은 자동으로 등록하지 않음. 이 버튼을 누를 때만 등록
+//  · '새 모습'으로 표시하고(AI에게 최근 미용으로 바뀐 모습이라고 알림), 아이당 20장이 넘으면 덜 중요한 사진부터 뺌
+$("#sheet-groom").addEventListener("click", async (e) => {
+  const p = sheetPhoto;
+  if (!p) return;
+  const ids = $$("#sheet-chips button.on").map((b) => b.dataset.dog);
+  if (!ids.length) { toast("어느 아이 사진인지 먼저 아이를 골라 주세요"); return; }
+  const btn = e.currentTarget;
+  let dog = dogById(ids[0]);
+  if (ids.length > 1) { dog = await pickRefDog(btn, ids.map(dogById).filter(Boolean)); if (!dog) return; }
+  if (!confirm(`${dog.name}의 새 모습(미용 후)으로 DB에 등록할까요?\n여러 마리가 나온 사진이면 등록하지 말아 주세요.`)) return;
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = "등록 중…";
+  try {
+    const { data: blob } = await sb.storage.from("photos").download(p.path || p.thumb_path);
+    if (!blob) throw new Error("download");
+    const img = await resize(await rotated(blob, p.rotation || 0), 768, 0.85);
+    const path = `${dog.id}-groom-${Date.now()}.jpg`;
+    const up = await sb.storage.from("refs").upload(path, img, { contentType: "image/jpeg" });
+    if (up.error) throw up.error;
+    const vec = await fingerprint(img).catch(() => null);
+    const { error } = await sb.from("dog_refs").insert({ dog_id: dog.id, path, vec, dog_count: 1 });
+    if (error) throw error;
+    // AI에게 '최근 미용으로 모습이 바뀜, 최근 사진을 먼저 보라'고 알림 (AI 구분 메모 맨 앞에 한 줄)
+    const md = `${+state.day.slice(5, 7)}/${+state.day.slice(8, 10)}`;
+    const old = String(dog.tips_ai || "").replace(/^\[[^\]]*미용[^\]]*\]\s*/, "");
+    const tips_ai = `[${md} 미용으로 모습이 바뀜: 가장 최근 대표 사진 기준으로 비교] ${old}`.trim().slice(0, 300);
+    await sb.from("dogs").update({ tips_ai }).eq("id", dog.id);
+    dog.tips_ai = tips_ai;
+    const { data: removed } = await sb.rpc("trim_dog_refs", { p_dog: dog.id, p_keep: path });
+    await loadDogs();
+    toast(`✂️ ${dog.name} 새 모습을 DB에 등록했어요${removed ? ` (20장이 넘어서 예전 사진 ${removed}장을 뺐어요)` : ""}`, 5000);
+    btn.textContent = "✓ 등록됨"; btn.classList.add("done");
+    setTimeout(() => { btn.textContent = label; btn.classList.remove("done"); btn.disabled = false; }, 2500);
+    return;
+  } catch (err) { console.error(err); toast("DB에 등록하지 못했어요"); }
+  btn.disabled = false; btn.textContent = label;
+});
+
 $("#sheet-dl").addEventListener("click", async (e) => {
   const p = sheetPhoto;
   const names = p.dog_ids.map((id) => dogById(id)?.name).filter(Boolean).join("_") || "사진";
