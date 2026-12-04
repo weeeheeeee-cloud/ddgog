@@ -2999,7 +2999,11 @@ async function reviewFolder(aId, bId, exceptId) {
 function learnMistake(photo_id, wrong_id, right_id) {
   sb.functions.invoke("learn-mistake", { body: { photo_id, wrong_id, right_id } }).catch(() => {});
 }
+// 2026-12-04: 선생님이 고친 사진을 대표 사진으로 등록하는 학습은 멈춤 (애매한 사진만 쌓여 오히려 헷갈렸음).
+// 대표 사진은 다이얼독 최근 알림장의 독사진으로만 만듦
+const LEARN_FROM_FIXES = false;
 async function learnFrom(p, ids, before) {
+  if (!LEARN_FROM_FIXES) return;
   if (ids.length !== 1) return;
   const id = ids[0];
   // AI가 확신해서 맞힌 사진은 이미 아는 것 → 확신 못 했거나 틀렸거나 직원이 직접 넣은 사진만 학습
