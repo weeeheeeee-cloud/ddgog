@@ -184,19 +184,27 @@ A photo goes in one list only. Fewer is fine if there are not enough good ones; 
       let i = 0;
       for (const it of items) {
         const path = `${dog.id}-rb-${Date.now()}-${i++}-${it.kind}.jpg`;
-        const up = await admin.storage.from("refs").upload(path, decodeBase64(it.b64), { contentType: "image/jpeg" });
+        const bytes = decodeBase64(it.b64);
+        const up = await admin.storage.from("refs").upload(path, bytes, { contentType: "image/jpeg" });
         if (up.error) continue;
         const together = it.who === "both";
         rows.push({ dog_id: dog.id, path, dog_count: together ? 2 : 1 });
-        if (it.who && it.who !== "both" && kidIds.includes(it.who)) rows.push({ dog_id: it.who, path, dog_count: 1 });
+        // 형제견 한 마리 사진은 그 아이에게도 (같은 파일 경로는 두 번 못 쓰므로 복사본으로)
+        if (it.who && it.who !== "both" && kidIds.includes(it.who)) {
+          const kp = path.replace(/\.jpg$/, "-k.jpg");
+          const up2 = await admin.storage.from("refs").upload(kp, bytes, { contentType: "image/jpeg" });
+          if (!up2.error) rows.push({ dog_id: it.who, path: kp, dog_count: 1 });
+        }
       }
       const parentRows = rows.filter((r) => r.dog_id === dog.id);
       if (parentRows.length < 3) return json({ error: "upload failed", n: parentRows.length }, 500);
       const ids = [dog.id, ...kidIds];
-      const { error: delErr } = await admin.from("dog_refs").delete().in("dog_id", ids);
-      if (delErr) return json({ error: "delete failed: " + delErr.message }, 500);
+      // 새 사진을 먼저 넣고, 성공하면 예전 것을 지움 (실패해도 대표 사진이 비지 않게)
+      const { data: oldRows } = await admin.from("dog_refs").select("id").in("dog_id", ids);
       const { error: insErr } = await admin.from("dog_refs").insert(rows);
-      if (insErr) return json({ error: "insert failed: " + insErr.message }, 500);
+      if (insErr) return json({ error: "insert failed: " + insErr.message }, 400);
+      const oldIds = (oldRows ?? []).map((r) => r.id);
+      for (let k = 0; k < oldIds.length; k += 200) await admin.from("dog_refs").delete().in("id", oldIds.slice(k, k + 200));
       const first = (k: string) => rows.find((r) => r.dog_id === k)?.path;
       await admin.from("dogs").update({ ref_path: first(dog.id) }).eq("id", dog.id);
       for (const k of kidIds) if (first(k)) await admin.from("dogs").update({ ref_path: first(k) }).eq("id", k);
