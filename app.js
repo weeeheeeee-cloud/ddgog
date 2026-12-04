@@ -741,8 +741,11 @@ async function renderPhotos() {
   // 명단에 없는 아이로 보이는 사진은 따로 모음 (그 아이가 오늘 왔으면 명단에 넣고 한 번에 넣기)
   const offPhotos = P.filter((p) => p.status === "review" && p.offroster && dogById(p.offroster) && !state.attendance.has(p.offroster));
   const offSet = new Set(offPhotos.map((p) => p.id));
-  const unsorted = P.filter((p) => (p.status === "review" || p.status === "error") && !offSet.has(p.id));
-  const waitP2 = unsorted.filter((p) => p.status === "review" && !p.pass2 && p.confidence !== "manual" && !(p.not_dogs || []).length).length;
+  // AI가 1차에서 보류해 두고 2차(자동으로 꼭 한 아이에게 넣기)를 기다리는 사진은 '모르는 아이' 칸에 넣지 않고 따로 보여 줌
+  const isP2 = (p) => p.status === "review" && !p.pass2 && p.confidence !== "manual";
+  const p2wait = P.filter((p) => isP2(p) && !offSet.has(p.id));
+  const unsorted = P.filter((p) => (p.status === "review" || p.status === "error") && !offSet.has(p.id) && !isP2(p));
+  const waitP2 = 0;
   const offBy = new Map();
   for (const p of offPhotos) { if (!offBy.has(p.offroster)) offBy.set(p.offroster, []); offBy.get(p.offroster).push(p); }
   const pending = P.filter((p) => p.status === "pending" || p.status === "working");
@@ -819,6 +822,12 @@ async function renderPhotos() {
         ${state.busy ? "" : `<button id="skip-all" class="btn ghost sm">전체 아이로 다시 분류</button>`}</div>
       ${state.showSkipped ? `<div class="grid">${skipped.map(img).join("")}</div>` : ""}
     </div>` : "") +
+  (p2wait.length ? `<div class="dog-group skipped" data-list="p2wait">
+      <div class="dog-head"><span class="avatar q">🤖</span>
+        <div class="grow"><b>AI가 넣는 중 ${p2wait.length}장</b><small class="muted">AI가 확실한 사진부터 넣고, 남은 사진은 오늘 명단·오늘 분류된 사진과 비교해 자동으로 한 아이에게 넣고 있어요. 잠시 뒤 각 아이 폴더로 들어가요</small></div>
+        ${state.showP2 ? selBtn("p2wait") : ""}<button id="p2-toggle" class="btn ghost sm">${state.showP2 ? "접기" : "보기"}</button></div>
+      ${state.showP2 ? `<div class="grid">${p2wait.map(img).join("")}</div>` : ""}
+    </div>` : "") +
   [...offBy.entries()].map(([id, ps]) => {
     const dog = dogById(id);
     return `<div class="dog-group offroster" data-list="off:${id}">
@@ -853,6 +862,7 @@ async function renderPhotos() {
   }));
   lists.set("unsorted", burstGroups(unsortedClusters(unsorted).flat()).map((g) => g.rep.id));
   lists.set("skipped", skipped.map((p) => p.id));
+  lists.set("p2wait", p2wait.map((p) => p.id));
   for (const [id, ps] of offBy) lists.set(`off:${id}`, ps.map((p) => p.id));
   $$("[data-offadd]", box).forEach((b) => b.addEventListener("click", async () => {
     const id = b.dataset.offadd, dog = dogById(id), ps = offBy.get(id) || [];
@@ -869,6 +879,7 @@ async function renderPhotos() {
   }));
   watchFolders(box);
   $("#skip-toggle")?.addEventListener("click", () => { state.showSkipped = !state.showSkipped; renderPhotos(); });
+  $("#p2-toggle")?.addEventListener("click", () => { state.showP2 = !state.showP2; renderPhotos(); });
   $("#skip-all")?.addEventListener("click", async () => {
     if (!confirm(`찾는 아이가 아닌 사진 ${skipped.length}장을 오늘 명단의 모든 아이 기준으로 다시 분류할까요?`)) return;
     const ids = skipped.map((p) => p.id);
@@ -981,7 +992,7 @@ function groupInView() {
   }
   return best || groups.at(-1)?.dataset.list || null;
 }
-const groupName = (key) => dogById(key)?.name || (key === "unsorted" ? "모르는 아이·분류 안 된 사진" : key === "skipped" ? "찾는 아이가 아닌 사진" : "");
+const groupName = (key) => dogById(key)?.name || (key === "unsorted" ? "모르는 아이·분류 안 된 사진" : key === "skipped" ? "찾는 아이가 아닌 사진" : key === "p2wait" ? "AI가 넣는 중" : "");
 let toolTick = null;
 window.addEventListener("scroll", () => {
   if (toolTick || state.sel || state.tab !== "photos") return;

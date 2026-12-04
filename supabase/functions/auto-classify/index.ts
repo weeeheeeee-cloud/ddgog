@@ -133,7 +133,8 @@ Deno.serve(async (req) => {
   const started = Date.now();
   let done = 0, copied = 0, failed = 0;
   // 서버가 버티도록 한 번에 4장씩, 약 60초 동안만 (2026-12-03 한꺼번에 몰려 로그인까지 멈춘 뒤 줄임)
-  while (Date.now() - started < 60_000) {
+  // 1차는 약 40초까지만 하고, 남은 시간에는 보류한 사진을 2차로 넣음 (사진이 계속 올라와도 보류 사진이 오래 남지 않게)
+  while (Date.now() - started < 40_000) {
     const { data: batch } = await admin.rpc("claim_pending", { p_day: day, p_n: 4 });
     if (!batch?.length) break;
     // 연속으로 찍은 거의 같은 사진은 가장 선명한 1장만 판단하고 결과를 나머지에 적용
@@ -181,21 +182,25 @@ Deno.serve(async (req) => {
   //  ③ 명단 안의 한 아이에게 꼭 넣음 (모르는 아이 칸을 만들지 않음, 한 사진은 한 폴더에만)
   let p2 = 0, burst = 0;
   const { count: hasRoll } = await admin.from("assignments").select("dog_id", { count: "exact", head: true }).eq("day", day);
-  const { count: waitingNow } = await admin.from("photos").select("id", { count: "exact", head: true }).eq("day", day).in("status", ["pending", "working"]);
-  if (hasRoll && !waitingNow && Date.now() - started < 60_000) {
+  // 예전에는 그날 1차가 전부 끝나야 2차를 시작해서, 선생님들이 계속 사진을 올리면 보류 사진이 '모르는 아이'로 오래 남았음
+  //  → 이제 1차를 마친 지 1분이 지난 사진은 다른 사진이 아직 올라오는 중이어도 바로 2차로 넣음
+  if (hasRoll && Date.now() - started < 70_000) {
     // 직원이 직접 확정한 사진만 2차 대상이 아님. 직원이 어떤 아이에서 뺀 사진은 그 아이를 빼고 다시 넣음 (모르는 아이 칸에 남기지 않음)
     await admin.from("photos").update({ pass2: true }).eq("day", day).eq("status", "review").eq("pass2", false)
       .eq("confidence", "manual");
     burst += await propagateBursts(admin, day);
     const cutoff = new Date(Date.now() - 60_000).toISOString();
     const { data: todo } = await admin.from("photos").select("id").eq("day", day).eq("practice", false).eq("status", "review")
-      .eq("pass2", false).lt("created_at", cutoff).order("taken_at", { ascending: true, nullsFirst: false }).limit(24);
+      .eq("pass2", false).lt("created_at", cutoff).order("taken_at", { ascending: true, nullsFirst: false }).limit(30);
     const list = todo ?? [];
-    for (let i = 0; i < list.length && Date.now() - started < 75_000; i += 3) {
+    for (let i = 0; i < list.length && Date.now() - started < 80_000; i += 3) {
       await Promise.all(list.slice(i, i + 3).map(async ({ id }) => {
         // 앞 묶음에서 연속 촬영으로 이미 넣었으면 건너뜀
-        const { data: cur } = await admin.from("photos").select("status, pass2").eq("id", id).single();
-        if (!cur || cur.status !== "review" || cur.pass2) return;
+        // 동시에 도는 다른 작업자와 같은 사진을 두 번 보내지 않게 먼저 찜해 둠 (3분 지나면 다시 찜 가능)
+        const stale = new Date(Date.now() - 180_000).toISOString();
+        const { data: mine } = await admin.from("photos").update({ claimed_at: new Date().toISOString() })
+          .eq("id", id).eq("status", "review").eq("pass2", false).or(`claimed_at.is.null,claimed_at.lt.${stale}`).select("id");
+        if (!mine?.length) return;
         await ensureCrop(k.key, id);
         let ok = false;
         for (let t = 0; t < 2 && !ok; t++) {
@@ -217,7 +222,7 @@ Deno.serve(async (req) => {
   //  · 작은 사진 한 장을 가벼운 모델에게 보여 '똑바로인가'만 확인 → 돌려야 한다고 나온 사진만 4방향 비교로 한 번 더, 둘 다 같을 때만 돌림
   //  · 확실하지 않으면 지금 방향을 그대로 둠
   let rotated = 0, checked = 0;
-  if (ANTHROPIC_KEY && Date.now() - started < 60_000) {
+  if (ANTHROPIC_KEY && Date.now() - started < 85_000) {
     const since = new Date(Date.now() + 9 * 3600e3 - 2 * 86400e3).toISOString().slice(0, 10);
     const { data: rot } = await admin.from("photos").select("id, thumb_path, rotation")
       .gte("day", since).lte("day", day).eq("status", "done").eq("rotation_checked", false)
@@ -225,7 +230,7 @@ Deno.serve(async (req) => {
     const list = rot ?? [];
     let i = 0;
     await Promise.all(Array.from({ length: Math.min(4, list.length) }, async () => {
-      while (i < list.length && Date.now() - started < 85_000) {
+      while (i < list.length && Date.now() - started < 100_000) {
         const p = list[i++];
         try {
           const { data: b } = await admin.storage.from("photos").download(p.thumb_path);
