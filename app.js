@@ -3347,14 +3347,15 @@ function doneBanner(msg) {
   setTimeout(() => $("#progress").classList.add("hidden"), 10000);
 }
 
-// 다운로드·다이얼독 임시저장이 끝난 사진 = 검수 끝 → 그 아이들 새로 학습 (서버에서, 하루 아이당 한 번)
-// final: 하루 전체 다운로드 = 그날 알림장 끝 → 그날 사진 전체로 DB(대표 사진) 업데이트
+// 다운로드·다이얼독 임시저장이 끝난 사진 = 검수 끝 → '직원 확인됨'으로만 표시
+// (2026-12-04: 고친 사진으로 대표 사진을 늘리는 학습은 멈춤. 애매한 사진이 대표 사진으로 쌓여 오히려 헷갈렸음.
+//  대표 사진은 다이얼독 최근 알림장의 독사진으로 따로 새로 만듦)
 function learnVerified(dogIds, final = false) {
   const ids = [...new Set(dogIds)].filter((id) => { const d = dogById(id); return d && !d.auto; });
-  if (!ids.length || state.practice) return;
-  sb.functions.invoke("learn-verified", { body: final ? { day: state.day, final: true } : { day: state.day, dog_ids: ids } })
-    .then(({ data }) => { if (data?.refs_added) toast(final ? `오늘 사진으로 DB를 업데이트했어요 (${data.dogs}마리, 새 모습 ${data.refs_added}장)` : `검수 끝난 사진으로 ${ids.length}마리 학습했어요 (새 모습 ${data.refs_added}장)`); })
-    .catch(() => {});
+  if ((!ids.length && !final) || state.practice) return;
+  let q = sb.from("photos").update({ confidence: "manual" }).eq("day", state.day).eq("status", "done").neq("confidence", "manual");
+  if (!final) q = q.overlaps("dog_ids", ids);
+  q.then(() => {}, () => {});
 }
 async function saveDogPhotos(dog, photos, btn, mode) {
   const label = btn.textContent;
