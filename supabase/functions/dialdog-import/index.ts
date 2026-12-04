@@ -118,6 +118,91 @@ Never use clothes. Korean. Reply JSON only:
       return json({ name: d.name, count: f.count, note: f.note, tips: f.tips });
     }
 
+    // ---- 대표 사진 새로 만들기 (2026-12): 최근 1개월 알림장에서 독사진만 골라 얼굴·피트니스·산책으로 모으고 기존 대표 사진을 모두 바꿈
+    if (body.action === "rebuild-info") {
+      const petId = String(body.petId ?? "");
+      const { data: dog } = await admin.from("dogs").select("id, name, breed, note").eq("dd_pet_id", petId).eq("auto", false).maybeSingle();
+      if (!dog) return json({ error: "no dog" }, 404);
+      const { data: kids } = await admin.from("dogs").select("id, name, note").eq("parent_id", dog.id).eq("active", true);
+      return json({ dog, kids: kids ?? [] });
+    }
+    if (body.action === "rebuild-pick") {
+      const imgs = ((Array.isArray(body.images) ? body.images : []).filter(Boolean) as string[]).slice(0, body.stage === 2 ? 40 : 80);
+      const fam = (Array.isArray(body.family) ? body.family : []) as { name: string; note?: string }[];
+      const famText = fam.length >= 2
+        ? `\nThis name covers ${fam.length} SIBLING dogs that live together: ${fam.map((k, i) => `[${i + 1}] ${k.name}${k.note ? ` (${k.note})` : ""}`).join(", ")}.\n` +
+          "For this family, a photo is OK when ONLY these siblings appear (one of them alone, or the siblings together) and no other dog.\n"
+        : "\nCOUNT THE DOGS: a photo is OK only when exactly ONE dog (this dog) is visible. Skip every photo with two or more dogs, even if another dog is small, at the edge or in the background.\n";
+      const head = `Dog: ${name}${breed ? ` / breed: ${breed}` : ""}${color ? ` / color: ${color}` : ""}${famText}`;
+      const content: Record<string, unknown>[] = [{ type: "text", text: head }];
+      const labels = Array.isArray(body.labels) ? body.labels.map(String) : [];
+      imgs.forEach((data, i) => {
+        content.push({ type: "text", text: `Photo ${i + 1}${labels[i] ? ` (${labels[i]})` : ""}:` });
+        content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } });
+      });
+      if (body.stage !== 2) {
+        const sys = `You help rebuild reference photos for recognizing a dog at a Korean dog daycare.
+You get small photos from one month of daily reports (알림장) written for this dog. Some photos show other dogs, groups, people, food or no dog.
+First work out which dog is the reports' subject (the one appearing most consistently, fitting breed/colour).
+Then list the photos that are usable: the subject is clearly visible, not blurry, not tiny, and the dog-count rule below holds.
+Tag each usable photo with its scene: "fitness" (on fitness equipment: balance disc, peanut ball, platform, cavaletti, wobble board),
+"walk" (outdoors on a walk: street, park, grass, pavement, leash), or "indoor" (inside the daycare, not on equipment),
+and "face": true when the dog's face (both eyes, nose, muzzle) is clearly visible and large enough to judge its shape.
+Reply with JSON only: {"ok":[{"n":<photo number>,"scene":"fitness"|"walk"|"indoor","face":true|false}]}`;
+        const p = parseJson(await claude(PICK_MODEL, sys, content, 4000));
+        const ok = (Array.isArray(p.ok) ? p.ok : []).filter((x: { n: number }) => Number(x.n) >= 1 && Number(x.n) <= imgs.length)
+          .map((x: { n: number; scene: string; face: boolean }) => ({ i: Number(x.n) - 1, scene: String(x.scene), face: x.face === true }));
+        return json({ ok });
+      }
+      const sys = `You choose the final reference photos for recognizing a dog at a Korean dog daycare. Photos are larger now: check them carefully.
+Use ONLY photos where the dog-count rule holds (look again: reject any photo with another dog anywhere in it) and the subject is sharp.
+Choose:
+- "face": up to 5 photos where the FACE is shown best — sharp, large, both eyes, nose and muzzle clearly visible, from the front or three-quarter view. These matter most: pick the clearest faces.
+- "fitness": up to 5 photos on fitness equipment from DIFFERENT angles (front, side, back, from above, standing, sitting). No near-duplicates.
+- "walk": up to 5 walk/outdoor photos from DIFFERENT angles. No near-duplicates.
+A photo goes in one list only. Fewer is fine if there are not enough good ones; never pad with poor photos.` +
+        (fam.length >= 2 ? `\nFor this sibling family, balance the picks so each sibling gets about half, and for every pick say who is in it: "who": <sibling number>, or 0 when the siblings are together.` : "") +
+        `\nReply with JSON only: {"face":[<n>],"fitness":[<n>],"walk":[<n>]${fam.length >= 2 ? ',"who":{"<n>":<0|1|2>}' : ""}}`;
+      const p = parseJson(await claude(PICK_MODEL, sys, content, 4000));
+      const nums = (a: unknown) => [...new Set((Array.isArray(a) ? a : []).map(Number).filter((n) => n >= 1 && n <= imgs.length))].map((n) => n - 1);
+      const used = new Set<number>();
+      const take = (a: unknown, max: number) => nums(a).filter((i) => !used.has(i) && used.add(i)).slice(0, max);
+      const out = { face: take(p.face, 5), fitness: take(p.fitness, 5), walk: take(p.walk, 5), who: {} as Record<number, number> };
+      if (p.who && typeof p.who === "object") for (const [k, v] of Object.entries(p.who)) out.who[Number(k) - 1] = Number(v);
+      return json(out);
+    }
+    if (body.action === "rebuild-save") {
+      const petId = String(body.petId ?? "");
+      const { data: dog } = await admin.from("dogs").select("id, name").eq("dd_pet_id", petId).eq("auto", false).maybeSingle();
+      if (!dog) return json({ error: "no dog" }, 404);
+      const { data: kids } = await admin.from("dogs").select("id").eq("parent_id", dog.id).eq("active", true);
+      const kidIds = (kids ?? []).map((k) => k.id);
+      const items = (Array.isArray(body.items) ? body.items : []) as { b64: string; kind: string; who?: string | null }[];
+      if (items.length < 3) return json({ error: "too few", n: items.length }, 400);
+      // 먼저 새 사진을 올리고, 다 올라가면 예전 대표 사진 기록을 지움 (파일은 남겨 둠: refs_backup_20261204 로 되돌릴 수 있음)
+      const rows: { dog_id: string; path: string; dog_count: number }[] = [];
+      let i = 0;
+      for (const it of items) {
+        const path = `${dog.id}-rb-${Date.now()}-${i++}-${it.kind}.jpg`;
+        const up = await admin.storage.from("refs").upload(path, decodeBase64(it.b64), { contentType: "image/jpeg" });
+        if (up.error) continue;
+        const together = it.who === "both";
+        rows.push({ dog_id: dog.id, path, dog_count: together ? 2 : 1 });
+        if (it.who && it.who !== "both" && kidIds.includes(it.who)) rows.push({ dog_id: it.who, path, dog_count: 1 });
+      }
+      const parentRows = rows.filter((r) => r.dog_id === dog.id);
+      if (parentRows.length < 3) return json({ error: "upload failed", n: parentRows.length }, 500);
+      const ids = [dog.id, ...kidIds];
+      const { error: delErr } = await admin.from("dog_refs").delete().in("dog_id", ids);
+      if (delErr) return json({ error: "delete failed: " + delErr.message }, 500);
+      const { error: insErr } = await admin.from("dog_refs").insert(rows);
+      if (insErr) return json({ error: "insert failed: " + insErr.message }, 500);
+      const first = (k: string) => rows.find((r) => r.dog_id === k)?.path;
+      await admin.from("dogs").update({ ref_path: first(dog.id) }).eq("id", dog.id);
+      for (const k of kidIds) if (first(k)) await admin.from("dogs").update({ ref_path: first(k) }).eq("id", k);
+      return json({ dogId: dog.id, name: dog.name, parent: parentRows.length, kids: rows.length - parentRows.length });
+    }
+
     const images = (Array.isArray(body.images) ? body.images : []).filter(Boolean) as string[];
     if (!name || !images.length) return json({ error: "name and images required" }, 400);
 
