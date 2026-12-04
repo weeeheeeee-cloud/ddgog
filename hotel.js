@@ -41,7 +41,12 @@ function dogsInName(nm) {
   if (kids > 1) return kids;
   return FAMILY2.includes(k) ? 2 : 1;
 }
-const dogsIn = (label) => Math.max(1, String(label || "").split("/").reduce((n, x) => n + dogsInName(x), 0));
+// 슬래시(/)가 하나라도 들어가면 무조건 다견(2마리 이상)
+const dogsIn = (label) => {
+  const s = String(label || "").replace(/／/g, "/");
+  const n = s.split("/").reduce((a, x) => a + dogsInName(x), 0);
+  return Math.max(s.includes("/") ? 2 : 1, n);
+};
 const baseName = (n) => String(n || "").replace(/\s*\(.*\)\s*$/, "").trim();
 const breedOf = (n) => (String(n || "").match(/\(([^)]+)\)\s*$/) || [])[1] || "";
 const STATUS = { booked: "예약 완료", in: "입실 · 투숙 중", out: "퇴실 완료", cancelled: "예약 취소" };
