@@ -1094,7 +1094,12 @@ function dragApply(img) {
   updateSelCount();
 }
 function dragBegin() {
-  if (!drag.start || !state.sel) return;
+  if (!drag.start) return;
+  if (!state.sel) {
+    if (!drag.touch) { drag.start = null; return; } // PC는 '여러 장 선택'을 누른 뒤에만 끌어서 고르기
+    state.sel = { key: drag.start.closest("[data-list]").dataset.list, ids: new Set(), all: [] };
+    drag.started = true;
+  }
   const list = drag.start.closest("[data-list]");
   drag.imgs = $$("[data-photo]", list);
   drag.i0 = drag.imgs.indexOf(drag.start);
@@ -1131,14 +1136,18 @@ function dragEnd() {
   document.body.classList.remove("sel-dragging");
   if (!was) return;
   drag.justEnded = true;
-  setTimeout(() => { drag.justEnded = false; }, 350);
-  renderSelBar();
+  setTimeout(() => { drag.justEnded = false; }, 450);
+  if (drag.started) { drag.started = false; renderPhotos(); } // 꾹 눌러 시작한 선택: 버튼·전체 목록까지 다시 그림
+  else renderSelBar();
 }
 document.addEventListener("pointerdown", (e) => {
-  if (!state.sel || state.sel.mode === "verify" || e.button > 0) return;
+  if (state.tab !== "photos" || state.sel?.mode === "verify" || e.button > 0) return;
   const img = e.target.closest?.("#groups [data-photo]");
-  if (!img || img.closest("[data-list]")?.dataset.list !== state.sel.key) return;
+  const key = img?.closest("[data-list]")?.dataset.list;
+  if (!img || !key) return;
+  if (state.sel && key !== state.sel.key) return;
   drag.start = img; drag.pid = e.pointerId; drag.x = e.clientX; drag.y = e.clientY; drag.touch = e.pointerType !== "mouse";
+  drag.auto = !state.sel; // 선택 모드가 아닐 때 꾹 누르면 바로 선택 모드로
   clearTimeout(drag.timer);
   if (drag.touch) drag.timer = setTimeout(dragBegin, 300);
 });
@@ -1147,7 +1156,7 @@ document.addEventListener("pointermove", (e) => {
   if (!drag.on) {
     const d = Math.hypot(e.clientX - drag.x, e.clientY - drag.y);
     if (drag.touch) { if (d > 10) { clearTimeout(drag.timer); drag.start = null; } return; } // 꾹 누르기 전에 움직이면 그냥 스크롤
-    if (d < 6) return;
+    if (d < 6 || !state.sel) return;
     dragBegin();
   }
   if (!drag.touch) dragMove(e.clientX, e.clientY);
@@ -1162,7 +1171,7 @@ document.addEventListener("pointerup", dragEnd);
 document.addEventListener("touchend", dragEnd);
 document.addEventListener("pointercancel", () => { if (!drag.on) { clearTimeout(drag.timer); drag.start = null; } });
 document.addEventListener("touchcancel", dragEnd);
-document.addEventListener("contextmenu", (e) => { if (state.sel && e.target.closest?.("#groups [data-photo]")) e.preventDefault(); });
+document.addEventListener("contextmenu", (e) => { if (state.tab === "photos" && e.target.closest?.("#groups [data-photo]")) e.preventDefault(); });
 document.addEventListener("dragstart", (e) => { if (state.sel && e.target.closest?.("#groups [data-photo]")) e.preventDefault(); });
 function bindUnpick(bar) {
   $$("[data-unpick]", bar).forEach((b) => b.addEventListener("click", () => {
