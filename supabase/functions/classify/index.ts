@@ -387,7 +387,8 @@ Deno.serve(async (req) => {
     }
     // 2차(꼭 한 아이로 넣음)는 닮은 아이가 빠지지 않게 후보를 넓게 (12마리 × 2장 = 같은 24장)
     // 2차는 그 아이 폴더에 오늘 이미 들어간 사진을 2장씩 보고 비교 (10마리 × 3장 = 30장)
-    const K = pass2 ? 10 : 8, PER = 3;
+    // 2차는 오늘 명단 전체(14마리까지)를 후보로 — 10마리로 자르면 명단 11마리인 날 한 마리(예: 회색 은돌)가 빠져서 엉뚱한 아이(꼬미)에게 들어갔음 (2026-12-05)
+    const K = pass2 ? Math.max(10, Math.min(14, pool0.length)) : 8, PER = 3;
     const ranked = pool0.map((d) => ({ d, sim: fpSim.get(d.id) ?? 0 }))
       .filter((x) => byDog.has(x.d.id) || (x.d.dog_refs ?? []).length || x.d.ref_path)
       .sort((a, b) => b.sim - a.sim).slice(0, K);
