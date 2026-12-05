@@ -796,7 +796,7 @@ async function renderPhotos() {
   const ref = await signed("refs", [...dogIds, ...offBy.keys()].map((id) => dogById(id)?.ref_path));
   const covers = new Set(dogIds.map(coverOf).filter(Boolean));
   const fresh = new Set(dogIds.flatMap((id) => newPhotos(id).map((p) => p.id)));
-  const img = (p) => `<img loading="lazy" src="${thumb(p.thumb_path)}" data-photo="${p.id}" class="${fresh.has(p.id) ? "fresh " : ""}${covers.has(p.id) ? "cover " : ""}rot${p.rotation || 0}${p.status === "done" && p.confidence === "low" ? " unsure" : ""}${state.sel?.ids.has(p.id) ? " picked" : ""}" alt=""${p.status === "done" && p.confidence === "low" ? ' title="AI가 확신하지 못한 사진 — 확인해 주세요"' : ""}>`;
+  const img = (p) => `<img loading="lazy" draggable="false" src="${thumb(p.thumb_path)}" data-photo="${p.id}" class="${fresh.has(p.id) ? "fresh " : ""}${covers.has(p.id) ? "cover " : ""}rot${p.rotation || 0}${p.status === "done" && p.confidence === "low" ? " unsure" : ""}${state.sel?.ids.has(p.id) ? " picked" : ""}" alt=""${p.status === "done" && p.confidence === "low" ? ' title="AI가 확신하지 못한 사진 — 확인해 주세요"' : ""}>`;
 
   box.innerHTML = dogIds.map((id) => {
     const dog = dogById(id);
@@ -1149,7 +1149,7 @@ document.addEventListener("pointerdown", (e) => {
   drag.start = img; drag.pid = e.pointerId; drag.x = e.clientX; drag.y = e.clientY; drag.touch = e.pointerType !== "mouse";
   drag.auto = !state.sel; // 선택 모드가 아닐 때 꾹 누르면 바로 선택 모드로
   clearTimeout(drag.timer);
-  if (drag.touch) drag.timer = setTimeout(dragBegin, 300);
+  if (drag.touch) drag.timer = setTimeout(dragBegin, 250);
 });
 document.addEventListener("pointermove", (e) => {
   if (!drag.start || e.pointerId !== drag.pid) return;
@@ -1172,7 +1172,7 @@ document.addEventListener("touchend", dragEnd);
 document.addEventListener("pointercancel", () => { if (!drag.on) { clearTimeout(drag.timer); drag.start = null; } });
 document.addEventListener("touchcancel", dragEnd);
 document.addEventListener("contextmenu", (e) => { if (state.tab === "photos" && e.target.closest?.("#groups [data-photo]")) e.preventDefault(); });
-document.addEventListener("dragstart", (e) => { if (state.sel && e.target.closest?.("#groups [data-photo]")) e.preventDefault(); });
+document.addEventListener("dragstart", (e) => { if (e.target.closest?.("#groups [data-photo]")) e.preventDefault(); });
 function bindUnpick(bar) {
   $$("[data-unpick]", bar).forEach((b) => b.addEventListener("click", () => {
     const id = b.dataset.unpick;
