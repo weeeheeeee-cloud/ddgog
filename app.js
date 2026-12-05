@@ -1876,14 +1876,12 @@ async function renderRoll() {
   if (!roll.length) {
     count.textContent = "";
     body.innerHTML = `
-      <p class="muted small">출석 보드 사진이나 <b>다이얼독 알림장 목록 캡처</b>를 올리면 AI가 이름을 읽어 명단을 만들어요. 캡처는 여러 장을 한 번에 골라도 돼요. (안 해도 분류는 돼요)</p>
+      <p class="muted small"><b>출석 보드 사진</b>을 올리면 AI가 이름을 읽어 명단을 만들어요. 이름을 <b>직접 입력</b>해도 돼요. (안 해도 분류는 돼요)</p>
       <div class="row">
         <button id="roll-board" class="btn primary grow">📋 출석 보드 사진</button>
-        <button id="roll-app" class="btn primary grow">📱 다이얼독 캡처</button>
-        <button id="roll-manual" class="btn ghost">직접 입력</button>
+        <button id="roll-manual" class="btn primary grow">✏️ 직접 입력</button>
       </div>`;
     $("#roll-board").addEventListener("click", () => $("#board-file").click());
-    $("#roll-app").addEventListener("click", () => $("#board-file").click());
     $("#roll-manual").addEventListener("click", () => { state.draft = { names: [], unsure: [], img: "" }; renderRoll(); });
     return;
   }
@@ -1910,7 +1908,7 @@ async function renderRoll() {
     <p class="muted small" style="margin:10px 0 0">이름을 누르면 <b>다른 아이로 바꿀 수 있어요</b>. 오늘 그 아이로 분류된 사진도 함께 옮겨져요.${roll.some((dg) => familyOf(dg.name).length > 1) ? ` 숫자 표시는 이름이 같은 아이가 여럿이라는 뜻이에요.` : ""}</p>
     <div class="row" style="margin-top:10px">
       <button id="roll-edit" class="btn ghost sm">명단 수정</button>
-      <button id="roll-board" class="btn ghost sm">보드·캡처 다시 읽기</button>
+      <button id="roll-board" class="btn ghost sm">보드 다시 읽기</button>
     </div>`;
   $$("[data-ref-pick]", body).forEach((b) => b.addEventListener("click", () => openRefPicker(dogById(b.dataset.refPick))));
   $$("[data-ref-for]", body).forEach((b) => b.addEventListener("click", () => {
