@@ -891,6 +891,7 @@ async function renderPhotos() {
     classifyPending();
   });
   $$("[data-photo]", box).forEach((el) => el.addEventListener("click", () => {
+    if (drag.justEnded) return; // 끌어서 고른 직후의 클릭은 무시
     const key = el.closest("[data-list]")?.dataset.list;
     if (state.sel && state.sel.key === key) {
       const id = el.dataset.photo;
@@ -1000,6 +1001,7 @@ window.addEventListener("scroll", () => {
   toolTick = requestAnimationFrame(() => { toolTick = null; if (groupInView() !== viewKey) renderSelBar(); });
 }, { passive: true });
 function renderSelBar() {
+  updateSelCount();
   let bar = $("#sel-bar");
   const hasGroups = state.tab === "photos" && $$("#groups .dog-group[data-list]").length > 0;
   if (!hasGroups || (state.busy && !state.sel)) { bar?.remove(); return; }
@@ -1040,7 +1042,7 @@ function renderSelBar() {
         const more = (burstOf.get(id) || [id]).length - 1;
         return `<button class="sel-thumb" data-unpick="${id}" title="눌러서 선택 빼기"><img src="${el.getAttribute("src")}" class="${el.className.replace(/\b(picked|unsure)\b/g, "")}" alt="">${more ? `<i>+${more}</i>` : ""}<b>×</b></button>`;
       }).join("")}</div>`
-    : `<small class="muted">사진을 누르면 여기에 모여요</small>`;
+    : `<small class="muted">사진을 누르거나, 꾹 누른 채 끌면 여러 장이 한 번에 골라져요</small>`;
   if (state.sel.mode === "verify") {
     bar.innerHTML = `<b>🔍 ${esc(dog?.name || "")} 다시 검수</b>${tray}
       <small>기준이 될 사진(이 아이가 확실한 사진)을 1~3장 눌러 주세요. 안 골라도 대표 사진으로 검수해요${n ? ` · <b>${n}장</b> 골랐어요` : ""}</small>
@@ -1060,6 +1062,108 @@ function renderSelBar() {
   $$("[data-sb]", bar).forEach((b) => b.addEventListener("click", () => selAction(b.dataset.sb)));
   bindUnpick(bar);
 }
+// ---- 몇 장 골랐는지 화면 위에 항상 보여 줌
+function updateSelCount() {
+  let pill = $("#sel-pill");
+  if (!state.sel || state.tab !== "photos") { pill?.remove(); return; }
+  if (!pill) { pill = document.createElement("div"); pill.id = "sel-pill"; document.body.appendChild(pill); }
+  const n = state.sel.ids.size;
+  pill.textContent = n ? `✓ ${n}장 선택됨` : "사진을 골라 주세요";
+  pill.classList.toggle("zero", !n);
+  const c = $("#sel-bar .sel-count");
+  if (c) c.textContent = `${n}장 선택`;
+}
+// ---- 끌어서 여러 장 고르기
+// 폰: 사진을 꾹(0.3초) 누른 뒤 손가락을 떼지 않고 끌기 / PC: 사진 위에서 누른 채 끌기
+// 처음 누른 사진이 안 골라져 있으면 끄는 범위를 모두 고르고, 골라져 있으면 모두 뺌. 화면 위·아래 끝으로 끌면 저절로 스크롤
+const drag = { on: false, start: null, timer: null, justEnded: false };
+const dragImgAt = (x, y) => {
+  const el = document.elementFromPoint(x, y);
+  return el?.closest?.("#groups [data-photo]") || el?.closest?.("#groups .tile")?.querySelector("[data-photo]") || null;
+};
+function dragApply(img) {
+  const i = drag.imgs.indexOf(img);
+  if (i < 0) return;
+  const [a, b] = i < drag.i0 ? [i, drag.i0] : [drag.i0, i];
+  drag.imgs.forEach((el, k) => {
+    const id = el.dataset.photo;
+    const want = k >= a && k <= b ? drag.val : drag.base.has(id);
+    for (const m of burstOf.get(id) || [id]) want ? state.sel.ids.add(m) : state.sel.ids.delete(m);
+    el.classList.toggle("picked", want);
+  });
+  updateSelCount();
+}
+function dragBegin() {
+  if (!drag.start || !state.sel) return;
+  const list = drag.start.closest("[data-list]");
+  drag.imgs = $$("[data-photo]", list);
+  drag.i0 = drag.imgs.indexOf(drag.start);
+  drag.base = new Set(state.sel.ids);
+  drag.val = !state.sel.ids.has(drag.start.dataset.photo);
+  drag.on = true;
+  document.body.classList.add("sel-dragging");
+  try { navigator.vibrate?.(15); } catch { /* 진동 없어도 됨 */ }
+  dragApply(drag.start);
+}
+function dragMove(x, y) {
+  drag.cx = x; drag.cy = y;
+  const img = dragImgAt(x, y);
+  if (img) dragApply(img);
+  if (drag.raf) return;
+  const step = () => {
+    drag.raf = null;
+    if (!drag.on) return;
+    const top = 70, barTop = $("#sel-bar")?.getBoundingClientRect().top;
+    const bottom = Math.min(innerHeight, barTop && barTop > innerHeight / 2 ? barTop : innerHeight) - 70;
+    const v = drag.cy < top ? -(top - drag.cy) / 3 : drag.cy > bottom ? (drag.cy - bottom) / 3 : 0;
+    if (!v) return;
+    scrollBy(0, Math.max(-28, Math.min(28, v)));
+    const el = dragImgAt(drag.cx, drag.cy);
+    if (el) dragApply(el);
+    drag.raf = requestAnimationFrame(step);
+  };
+  drag.raf = requestAnimationFrame(step);
+}
+function dragEnd() {
+  clearTimeout(drag.timer);
+  const was = drag.on;
+  drag.on = false; drag.start = null;
+  document.body.classList.remove("sel-dragging");
+  if (!was) return;
+  drag.justEnded = true;
+  setTimeout(() => { drag.justEnded = false; }, 350);
+  renderSelBar();
+}
+document.addEventListener("pointerdown", (e) => {
+  if (!state.sel || state.sel.mode === "verify" || e.button > 0) return;
+  const img = e.target.closest?.("#groups [data-photo]");
+  if (!img || img.closest("[data-list]")?.dataset.list !== state.sel.key) return;
+  drag.start = img; drag.pid = e.pointerId; drag.x = e.clientX; drag.y = e.clientY; drag.touch = e.pointerType !== "mouse";
+  clearTimeout(drag.timer);
+  if (drag.touch) drag.timer = setTimeout(dragBegin, 300);
+});
+document.addEventListener("pointermove", (e) => {
+  if (!drag.start || e.pointerId !== drag.pid) return;
+  if (!drag.on) {
+    const d = Math.hypot(e.clientX - drag.x, e.clientY - drag.y);
+    if (drag.touch) { if (d > 10) { clearTimeout(drag.timer); drag.start = null; } return; } // 꾹 누르기 전에 움직이면 그냥 스크롤
+    if (d < 6) return;
+    dragBegin();
+  }
+  if (!drag.touch) dragMove(e.clientX, e.clientY);
+});
+document.addEventListener("touchmove", (e) => {
+  if (!drag.on) return;
+  e.preventDefault(); // 끄는 동안은 화면이 스크롤되지 않게
+  const t = e.touches[0];
+  if (t) dragMove(t.clientX, t.clientY);
+}, { passive: false });
+document.addEventListener("pointerup", dragEnd);
+document.addEventListener("touchend", dragEnd);
+document.addEventListener("pointercancel", () => { if (!drag.on) { clearTimeout(drag.timer); drag.start = null; } });
+document.addEventListener("touchcancel", dragEnd);
+document.addEventListener("contextmenu", (e) => { if (state.sel && e.target.closest?.("#groups [data-photo]")) e.preventDefault(); });
+document.addEventListener("dragstart", (e) => { if (state.sel && e.target.closest?.("#groups [data-photo]")) e.preventDefault(); });
 function bindUnpick(bar) {
   $$("[data-unpick]", bar).forEach((b) => b.addEventListener("click", () => {
     const id = b.dataset.unpick;

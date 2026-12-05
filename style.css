@@ -1520,3 +1520,10 @@ input, select, textarea { max-width: 100%; min-width: 0; }
 .fam-ph.who-both{border-color:#16a34a}.fam-ph.who-both i{background:#16a34a;color:#fff}
 .fam-ph.who-none{opacity:.45}
 @media (max-width:640px){.fam-ab{grid-template-columns:1fr}}
+
+/* 몇 장 골랐는지 위에 띄움 · 끌어서 고르기 */
+#sel-pill{position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:50%;transform:translateX(-50%);z-index:61;background:#2563eb;color:#fff;
+  font-weight:800;font-size:16px;border-radius:999px;padding:8px 18px;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none;white-space:nowrap}
+#sel-pill.zero{background:#0f1b2d;opacity:.85;font-size:14px}
+#groups img[data-photo]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+body.sel-dragging{user-select:none;-webkit-user-select:none}
