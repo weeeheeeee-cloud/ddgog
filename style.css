@@ -1527,3 +1527,4 @@ input, select, textarea { max-width: 100%; min-width: 0; }
 #sel-pill.zero{background:#0f1b2d;opacity:.85;font-size:14px}
 #groups .grid,#groups img[data-photo]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
 body.sel-dragging{user-select:none;-webkit-user-select:none}
+#groups img[data-photo]{touch-action:pan-y}

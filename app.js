@@ -1042,7 +1042,7 @@ function renderSelBar() {
         const more = (burstOf.get(id) || [id]).length - 1;
         return `<button class="sel-thumb" data-unpick="${id}" title="눌러서 선택 빼기"><img src="${el.getAttribute("src")}" class="${el.className.replace(/\b(picked|unsure)\b/g, "")}" alt="">${more ? `<i>+${more}</i>` : ""}<b>×</b></button>`;
       }).join("")}</div>`
-    : `<small class="muted">사진을 누르거나, 꾹 누른 채 끌면 여러 장이 한 번에 골라져요</small>`;
+    : `<small class="muted">사진을 누르거나, 사진 위에서 옆으로 밀어 끌면 여러 장이 한 번에 골라져요</small>`;
   if (state.sel.mode === "verify") {
     bar.innerHTML = `<b>🔍 ${esc(dog?.name || "")} 다시 검수</b>${tray}
       <small>기준이 될 사진(이 아이가 확실한 사진)을 1~3장 눌러 주세요. 안 골라도 대표 사진으로 검수해요${n ? ` · <b>${n}장</b> 골랐어요` : ""}</small>
@@ -1074,7 +1074,7 @@ function updateSelCount() {
   if (c) c.textContent = `${n}장 선택`;
 }
 // ---- 끌어서 여러 장 고르기
-// 폰: 사진을 꾹(0.3초) 누른 뒤 손가락을 떼지 않고 끌기 / PC: 사진 위에서 누른 채 끌기
+// 폰: 사진 위에서 옆으로 밀거나(안드로이드·아이폰), 꾹 누른 뒤 끌기(아이폰) / PC: 사진 위에서 누른 채 끌기
 // 처음 누른 사진이 안 골라져 있으면 끄는 범위를 모두 고르고, 골라져 있으면 모두 뺌. 화면 위·아래 끝으로 끌면 저절로 스크롤
 const drag = { on: false, start: null, timer: null, justEnded: false };
 const dragImgAt = (x, y) => {
@@ -1154,12 +1154,18 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("pointermove", (e) => {
   if (!drag.start || e.pointerId !== drag.pid) return;
   if (!drag.on) {
-    const d = Math.hypot(e.clientX - drag.x, e.clientY - drag.y);
-    if (drag.touch) { if (d > 10) { clearTimeout(drag.timer); drag.start = null; } return; } // 꾹 누르기 전에 움직이면 그냥 스크롤
-    if (d < 6 || !state.sel) return;
-    dragBegin();
+    const dx = Math.abs(e.clientX - drag.x), dy = Math.abs(e.clientY - drag.y);
+    if (drag.touch) {
+      // 옆으로 밀면 바로 끌어서 고르기 시작 (안드로이드는 꾹 누르면 폰이 사진을 띄우므로 이 방법이 확실)
+      if (dx > 8 && dx > dy * 1.2) { clearTimeout(drag.timer); dragBegin(); }
+      else if (dx + dy > 10) { clearTimeout(drag.timer); drag.start = null; return; } // 위아래로 밀면 그냥 스크롤
+      else return;
+    } else {
+      if (Math.hypot(dx, dy) < 6 || !state.sel) return;
+      dragBegin();
+    }
   }
-  if (!drag.touch) dragMove(e.clientX, e.clientY);
+  if (drag.on) dragMove(e.clientX, e.clientY);
 });
 document.addEventListener("touchmove", (e) => {
   if (!drag.on) return;
