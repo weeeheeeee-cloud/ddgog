@@ -62,8 +62,8 @@ async function drawPush() {
   if (st === "on" || st === "unsupported") { el.innerHTML = ""; return; }
   el.innerHTML = `<button class="btn ${st === "denied" ? "ghost" : "primary"} sm">🔔 새 할 일 폰 알림 켜기</button>`;
   $("button", el).addEventListener("click", async () => {
-    if (st === "denied") return alert("이 폰에서 댕겨올개 알림이 꺼져 있어요.\n폰 설정 → 알림에서 댕겨올개(또는 브라우저) 알림을 허용한 뒤 다시 눌러 주세요.");
-    if (st === "ios-browser") return alert("아이폰은 홈 화면에 추가한 댕겨올개 앱에서만 알림을 받을 수 있어요.\n\nSafari 공유 버튼 → ‘홈 화면에 추가’ 후, 홈 화면 아이콘으로 열어서 다시 눌러 주세요.");
+    if (st === "denied") return uiAlert("이 폰에서 댕겨올개 알림이 꺼져 있어요.\n폰 설정 → 알림에서 댕겨올개(또는 브라우저) 알림을 허용한 뒤 다시 눌러 주세요.");
+    if (st === "ios-browser") return uiAlert("아이폰은 홈 화면에 추가한 댕겨올개 앱에서만 알림을 받을 수 있어요.\n\nSafari 공유 버튼 → ‘홈 화면에 추가’ 후, 홈 화면 아이콘으로 열어서 다시 눌러 주세요.");
     try {
       const perm = await Notification.requestPermission();
       if (perm !== "granted") { C.toast?.("알림을 허용해야 받을 수 있어요"); return drawPush(); }
@@ -168,7 +168,7 @@ export async function renderTasks(ctx) {
   $$("[data-tk]", root).forEach((el) => el.addEventListener("change", () => toggle(items[+el.dataset.tk], el.checked)));
   $$("[data-del]", root).forEach((el) => el.addEventListener("click", async () => {
     const it = items[+el.dataset.del];
-    if (!confirm(`'${it.title}' 할 일을 지울까요?`)) return;
+    if (!await uiConfirm(`'${it.title}' 할 일을 지울까요?`)) return;
     await C.sb.from("daily_tasks").delete().eq("id", it.id);
     renderTasks(C);
   }));

@@ -2,6 +2,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 import { loadFingerprint, fingerprint } from "./fp.js";
 import { qPut, qAll, drain, SYNC_TAG, CHANNEL } from "./upq.js";
+import "./dlg.js";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (s, el = document) => el.querySelector(s);
@@ -265,7 +266,7 @@ $("#rv-del").addEventListener("click", deleteCurrentRef);
 $("#rv-move").addEventListener("click", async () => {
   const r = rv.list[rv.i];
   if (!r?.id) return;
-  const v = prompt("이 사진은 어떤 아이인가요? 이름을 써 주세요 (그 아이 대표 사진으로 옮겨요)", "");
+  const v = await uiPrompt("이 사진은 어떤 아이인가요? 이름을 써 주세요 (그 아이 대표 사진으로 옮겨요)", "");
   if (!v || !v.trim()) return;
   const to = await findOrCreateDog(v.trim());
   if (!to || to.id === rv.dog.id) return;
@@ -291,15 +292,15 @@ async function findOrCreateDog(name) {
   const m = matchDog(name, null);
   if (m.dog) return m.dog;
   if (m.choices) {
-    const v = prompt(`'${name}' 이름의 아이가 여럿이에요. 번호를 골라 주세요\n` + m.choices.map((c, i) => `${i + 1}. ${tellApart(c, name) || c.name}`).join("\n"), "1");
+    const v = await uiPrompt(`'${name}' 이름의 아이가 여럿이에요. 번호를 골라 주세요\n` + m.choices.map((c, i) => `${i + 1}. ${tellApart(c, name) || c.name}`).join("\n"), "1");
     return v === null ? null : m.choices[+v - 1] || null;
   }
   if (m.similar) {
-    const got = askSimilar(name, m.similar);
+    const got = await askSimilar(name, m.similar);
     if (got === undefined) return null;
     if (got) return got;
   }
-  if (!confirm(`'${name}'은(는) 명단에 없어요. 새로 등록할까요?`)) return null;
+  if (!await uiConfirm(`'${name}'은(는) 명단에 없어요. 새로 등록할까요?`)) return null;
   const { data, error } = await sb.from("dogs").insert({ name, auto: false, active: true }).select("*, dog_refs(id, path, created_at)").single();
   if (error || !data) { toast("등록하지 못했어요"); return null; }
   state.dogs.push(data);
@@ -763,9 +764,9 @@ async function renderPhotos() {
     const el = document.querySelector('.dog-group.unsorted');
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   });
-  $("#dd-push")?.addEventListener("click", () => {
+  $("#dd-push")?.addEventListener("click", async () => {
     if (pending.length || unsorted.length) {
-      if (!confirm(`아직 ${pending.length ? `분류 중인 사진 ${pending.length}장` : ""}${pending.length && unsorted.length ? ", " : ""}${unsorted.length ? `분류 안 된 사진 ${unsorted.length}장` : ""}이 있어요.\n지금 넣으면 그 사진은 빠져요. (나중에 다시 누르면 새로 분류된 사진만 따로 넣을 수 있어요)\n\n다이얼독을 열까요?`)) return;
+      if (!await uiConfirm(`아직 ${pending.length ? `분류 중인 사진 ${pending.length}장` : ""}${pending.length && unsorted.length ? ", " : ""}${unsorted.length ? `분류 안 된 사진 ${unsorted.length}장` : ""}이 있어요.\n지금 넣으면 그 사진은 빠져요. (나중에 다시 누르면 새로 분류된 사진만 따로 넣을 수 있어요)\n\n다이얼독을 열까요?`)) return;
     }
     openDialdogPush();
   });
@@ -866,7 +867,7 @@ async function renderPhotos() {
   for (const [id, ps] of offBy) lists.set(`off:${id}`, ps.map((p) => p.id));
   $$("[data-offadd]", box).forEach((b) => b.addEventListener("click", async () => {
     const id = b.dataset.offadd, dog = dogById(id), ps = offBy.get(id) || [];
-    if (!confirm(`${dog?.name || ""}을(를) 오늘 명단에 넣고, 이 아이로 보이는 사진 ${ps.length}장을 넣을까요?`)) return;
+    if (!await uiConfirm(`${dog?.name || ""}을(를) 오늘 명단에 넣고, 이 아이로 보이는 사진 ${ps.length}장을 넣을까요?`)) return;
     b.disabled = true;
     const { error } = await sb.from("assignments").upsert({ day: state.day, dog_id: id }, { onConflict: "day,dog_id", ignoreDuplicates: true });
     if (error) { toast("명단에 넣지 못했어요. 다시 눌러 주세요"); b.disabled = false; return; }
@@ -881,7 +882,7 @@ async function renderPhotos() {
   $("#skip-toggle")?.addEventListener("click", () => { state.showSkipped = !state.showSkipped; renderPhotos(); });
   $("#p2-toggle")?.addEventListener("click", () => { state.showP2 = !state.showP2; renderPhotos(); });
   $("#skip-all")?.addEventListener("click", async () => {
-    if (!confirm(`찾는 아이가 아닌 사진 ${skipped.length}장을 오늘 명단의 모든 아이 기준으로 다시 분류할까요?`)) return;
+    if (!await uiConfirm(`찾는 아이가 아닌 사진 ${skipped.length}장을 오늘 명단의 모든 아이 기준으로 다시 분류할까요?`)) return;
     const ids = skipped.map((p) => p.id);
     for (let i = 0; i < ids.length; i += 200) {
       await sb.from("photos").update({ status: "pending", dog_ids: [], find_dogs: [], ai_note: null }).in("id", ids.slice(i, i + 200));
@@ -1096,7 +1097,7 @@ async function selAction(kind) {
     }
   }
   if (kind === "del") {
-    if (!confirm(`선택한 사진 ${photos.length}장을 완전히 삭제할까요? 되돌릴 수 없어요.`)) return;
+    if (!await uiConfirm(`선택한 사진 ${photos.length}장을 완전히 삭제할까요? 되돌릴 수 없어요.`)) return;
     const ids = new Set(photos.map((p) => p.id));
     try {
       await deletePhotos((q) => q.in("id", [...ids]), () => {});
@@ -1132,7 +1133,7 @@ async function selAction(kind) {
   }
   let to = null;
   if (kind === "move") {
-    const typed = prompt(`선택한 ${photos.length}장을 어느 아이로 옮길까요? (이름)`, "");
+    const typed = await uiPrompt(`선택한 ${photos.length}장을 어느 아이로 옮길까요? (이름)`, "");
     if (!typed || !typed.trim()) return;
     to = await findOrCreateDog(typed.trim());
     if (!to) return;
@@ -1216,7 +1217,7 @@ $("#find-photo-file").addEventListener("change", async (e) => {
   const files = [...e.target.files];
   e.target.value = "";
   if (!files.length) return;
-  const typed = prompt(`이 사진 ${files.length}장의 아이 이름을 적어 주세요.\n모르면 비워 두세요 (예: 호텔 손님으로 등록돼요)`, "");
+  const typed = await uiPrompt(`이 사진 ${files.length}장의 아이 이름을 적어 주세요.\n모르면 비워 두세요 (예: 호텔 손님으로 등록돼요)`, "");
   if (typed === null) return;
   let dog;
   const name = typed.trim();
@@ -1282,8 +1283,8 @@ function renderFind() {
     if (!state.find.includes(d.id)) state.find.push(d.id);
     renderFind();
   };
-  $("#find-on")?.addEventListener("click", () => {
-    const v = prompt("어떤 아이를 찾을까요? (이름)");
+  $("#find-on")?.addEventListener("click", async () => {
+    const v = await uiPrompt("어떤 아이를 찾을까요? (이름)");
     add(v);
   });
   $("#find-input")?.addEventListener("change", (e) => add(e.target.value));
@@ -1293,7 +1294,7 @@ function renderFind() {
     const names = chips.map((d) => d.name).join(", ");
     const ids = state.photos.filter((p) => p.status !== "done" && p.status !== "working").map((p) => p.id);
     if (!ids.length) { toast("찾을 사진이 없어요"); return; }
-    if (!confirm(`아직 분류 안 된 사진 ${ids.length}장에서 ${names}만 찾을까요?\n없는 사진은 '찾는 아이가 아닌 사진'에 따로 모아 둬요.`)) return;
+    if (!await uiConfirm(`아직 분류 안 된 사진 ${ids.length}장에서 ${names}만 찾을까요?\n없는 사진은 '찾는 아이가 아닌 사진'에 따로 모아 둬요.`)) return;
     for (let i = 0; i < ids.length; i += 200) {
       await sb.from("photos").update({ status: "pending", dog_ids: [], ai_note: null, find_dogs: state.find })
         .in("id", ids.slice(i, i + 200));
@@ -1315,7 +1316,7 @@ async function renameDog(dog) {
   const need = state.dogs.filter((d) => !d.auto && !d.ref_path && state.attendance.has(d.id))
     .map((d) => (state.hotel.has(d.id) ? `${d.name}(H)` : d.name));
   const hint = need.length ? `\n(오늘 명단 중 얼굴을 아직 모르는 아이: ${need.join(", ")})` : "";
-  const name = prompt(`강아지 이름${hint}`, dog.auto ? "" : dog.name);
+  const name = await uiPrompt(`강아지 이름${hint}`, dog.auto ? "" : dog.name);
   if (!name || !name.trim()) return false;
   const nm = name.trim();
   let same = state.dogs.find((d) => d.id !== dog.id && norm(d.name) === norm(nm));
@@ -1325,21 +1326,21 @@ async function renameDog(dog) {
     if (m.dog && m.dog.id !== dog.id) same = m.dog;
     else if (m.choices) {
       const list = m.choices.filter((c) => c.id !== dog.id);
-      const v = prompt(`'${nm}' 이름의 아이가 여럿이에요. 번호를 골라 주세요 (새 아이면 0)\n` +
+      const v = await uiPrompt(`'${nm}' 이름의 아이가 여럿이에요. 번호를 골라 주세요 (새 아이면 0)\n` +
         list.map((c, i) => `${i + 1}. ${c.name}${tellApart(c) ? ` (${tellApart(c)})` : ""}`).join("\n"), "1");
       if (v === null) return false;
       same = list[+v - 1] || null;
     } else if (m.similar) {
       const list = m.similar.filter((c) => c.id !== dog.id);
       if (list.length) {
-        const got = askSimilar(nm, list);
+        const got = await askSimilar(nm, list);
         if (got === undefined) return false;
         same = got;
       }
     }
   }
   if (same) {
-    if (!confirm(`'${same.name}'(이)가 이미 있어요. 이 그룹 사진을 '${same.name}'(으)로 합칠까요?`)) return false;
+    if (!await uiConfirm(`'${same.name}'(이)가 이미 있어요. 이 그룹 사진을 '${same.name}'(으)로 합칠까요?`)) return false;
     const moved = refCount(same) === 0 && refCount(dog) > 0;  // 얼굴을 몰랐던 아이 → 이 그룹 사진으로 기억
     const { error } = await sb.rpc("merge_dogs", { src: dog.id, dst: same.id });
     if (error) { toast("합치지 못했어요"); return false; }
@@ -1446,7 +1447,7 @@ async function redoUnsortedWithRoll(ask = true) {
   if (state.busy) { toast("분류가 끝난 뒤 다시 눌러 주세요"); return; }
   const ids = state.photos.filter((p) => (p.status === "review" || p.status === "error") && p.confidence !== "manual").map((p) => p.id);
   if (!ids.length) { toast("분류 안 된 사진이 없어요"); return; }
-  if (ask && !confirm(`분류 안 된 사진 ${ids.length}장을 지금 명단으로 다시 분류할까요?\n(명단에 새로 넣은 아이도 후보에 들어가요)`)) return;
+  if (ask && !await uiConfirm(`분류 안 된 사진 ${ids.length}장을 지금 명단으로 다시 분류할까요?\n(명단에 새로 넣은 아이도 후보에 들어가요)`)) return;
   for (let i = 0; i < ids.length; i += 200) {
     await sb.from("photos").update({ status: "pending", claimed_at: null, pass2: false, offroster: null }).in("id", ids.slice(i, i + 200)).in("status", ["review", "error"]);
   }
@@ -1631,8 +1632,8 @@ function renameDraft(d, i, v) {
   for (const k of ["hotel", "kinder", "daycare"]) if (Array.isArray(d[k])) d[k] = d[k].map((x) => (norm(x) === norm(old) ? v : x));
 }
 // 프롬프트로 고르기: 비슷한 이름이 있으면 번호, 0이면 새 아이
-function askSimilar(name, list) {
-  const v = prompt(`'${name}'와(과) 이름이 비슷한 아이가 있어요. 같은 아이면 번호를, 다른 아이면 0을 눌러 주세요\n` +
+async function askSimilar(name, list) {
+  const v = await uiPrompt(`'${name}'와(과) 이름이 비슷한 아이가 있어요. 같은 아이면 번호를, 다른 아이면 0을 눌러 주세요\n` +
     list.map((c, i) => `${i + 1}. ${c.name}${c.breed ? ` (${c.breed})` : ""}${c.dd_pet_id ? "" : " (다이얼독 없음)"}`).join("\n") + "\n0. 다른 아이 (새로 등록)", "1");
   if (v === null) return undefined;
   return list[+v - 1] || null;
@@ -1728,9 +1729,9 @@ async function renderRoll() {
         <button id="roll-retake" class="btn ghost">다시 찍기</button>
         <button id="roll-cancel" class="btn ghost">취소</button>
       </div>`;
-    $$("[data-edit]", body).forEach((el) => el.addEventListener("click", () => {
+    $$("[data-edit]", body).forEach((el) => el.addEventListener("click", async () => {
       const i = +el.dataset.edit;
-      const v = prompt("이름 고치기", d.names[i]);
+      const v = await uiPrompt("이름 고치기", d.names[i]);
       if (v === null) return;
       renameDraft(d, i, v.trim());
       renderRoll();
@@ -1739,9 +1740,9 @@ async function renderRoll() {
     // 글씨 애매한 이름: 맞아요 / 다른 후보 / 직접 쓰기
     $$("[data-uok]", body).forEach((el) => el.addEventListener("click", () => { const i = +el.dataset.uok; renameDraft(d, i, d.names[i]); renderRoll(); }));
     $$("[data-uopt]", body).forEach((el) => el.addEventListener("click", () => { renameDraft(d, +el.dataset.uopt, el.dataset.v); renderRoll(); }));
-    $$("[data-uedit]", body).forEach((el) => el.addEventListener("click", () => {
+    $$("[data-uedit]", body).forEach((el) => el.addEventListener("click", async () => {
       const i = +el.dataset.uedit;
-      const v = prompt("보드에 적힌 이름을 써 주세요", d.names[i].replace(/\?/g, ""));
+      const v = await uiPrompt("보드에 적힌 이름을 써 주세요", d.names[i].replace(/\?/g, ""));
       if (v === null) return;
       renameDraft(d, i, v.trim());
       renderRoll();
@@ -1752,16 +1753,16 @@ async function renderRoll() {
       d.pick = { ...(d.pick || {}), [norm(d.names[+el.dataset.newok])]: NEW_DOG };
       renderRoll();
     }));
-    $$("[data-edit2]", body).forEach((el) => el.addEventListener("click", () => {
+    $$("[data-edit2]", body).forEach((el) => el.addEventListener("click", async () => {
       const i = +el.dataset.edit2;
-      const v = prompt("이름 고치기", d.names[i]);
+      const v = await uiPrompt("이름 고치기", d.names[i]);
       if (v === null) return;
       renameDraft(d, i, v.trim());
       renderRoll();
     }));
-    $$("[data-find]", body).forEach((el) => el.addEventListener("click", () => {
+    $$("[data-find]", body).forEach((el) => el.addEventListener("click", async () => {
       const n = d.names[+el.dataset.find];
-      const q = prompt(`'${n}'은(는) 명단의 어느 아이인가요? 찾을 이름을 적어 주세요 (일부만 적어도 돼요)`, "");
+      const q = await uiPrompt(`'${n}'은(는) 명단의 어느 아이인가요? 찾을 이름을 적어 주세요 (일부만 적어도 돼요)`, "");
       if (q === null || !q.trim()) return;
       const qb = baseName(q.trim());
       const hits = [...new Map([...state.dogs.filter((x) => !x.auto && (baseName(x.name).includes(qb) || qb.includes(baseName(x.name)))), ...similarDogs(q.trim())]
@@ -1770,11 +1771,11 @@ async function renderRoll() {
       const label = (c) => `${c.name}${c.breed ? ` ${c.breed}` : ""}${c.dd_pet_id ? "" : " (카톡)"}`;
       let dog = hits[0];
       if (hits.length > 1) {
-        const v = prompt(`어느 아이인가요? 번호를 눌러 주세요\n` + hits.map((c, i) => `${i + 1}. ${label(c)}`).join("\n"), "1");
+        const v = await uiPrompt(`어느 아이인가요? 번호를 눌러 주세요\n` + hits.map((c, i) => `${i + 1}. ${label(c)}`).join("\n"), "1");
         if (v === null) return;
         dog = hits[+v - 1];
         if (!dog) { toast("번호를 다시 골라 주세요"); return; }
-      } else if (!confirm(`'${n}'을(를) 명단의 '${label(dog)}'(으)로 묶을까요?`)) return;
+      } else if (!await uiConfirm(`'${n}'을(를) 명단의 '${label(dog)}'(으)로 묶을까요?`)) return;
       d.pick = { ...(d.pick || {}), [norm(n)]: dog.id };
       renderRoll();
     }));
@@ -2094,7 +2095,6 @@ $("#board-file").addEventListener("change", async (e) => {
     }
     state.draft = { names: data.names || [], unsure: data.unsure || [], unsureOpts: data.unsure_opts || {}, boardCount: data.count || null, hotel: data.hotel || [], kinder: data.kinder || [], daycare: data.daycare || [], img: URL.createObjectURL(blobs[0]), more: blobs.length - 1 };
     if (!state.draft.names.length) toast("이름을 찾지 못했어요. 직접 추가해 주세요.");
-    askHotelKids(state.draft);
     await suggestPicks(state.draft);
   } catch (err) {
     toast(err.message || "읽지 못했어요. 다시 시도해 주세요.");
@@ -2107,22 +2107,6 @@ $("#board-file").addEventListener("change", async (e) => {
 function hotelGuestFor(n) {
   const old = state.dogs.filter((d) => !d.auto && !d.dd_pet_id && famSame(d.name, n));
   return old.length === 1 ? old[0].id : NEW_DOG;
-}
-// 보드를 읽은 뒤: H만 있고 다이얼독에 같은 이름 유치원생이 있으면 번호로 물어봄
-function askHotelKids(d) {
-  d.pick = d.pick || {};
-  for (const n of d.names) {
-    if (d.pick[norm(n)]) continue;
-    const m = matchDog(n, d);
-    if (!m.hotelAsk) continue;
-    const list = m.hotelAsk;
-    const v = prompt(`'${n}'은(는) H(호텔링)로 적혀 있는데, 다이얼독에 같은 이름 유치원생이 있어요\n` +
-      list.map((c, i) => `${i + 1}. 유치원생 ${c.name}${c.breed ? ` (${c.breed})` : ""}가 호텔링 중`).join("\n") +
-      `\n0. 유치원생 아님 (호텔 손님)`, "0");
-    if (v === null) continue;
-    d.pick[norm(n)] = String(v).trim() === "0" ? hotelGuestFor(n) : (list[+v - 1]?.id || d.pick[norm(n)]);
-    if (!d.pick[norm(n)]) delete d.pick[norm(n)];
-  }
 }
 // 같은 이름 아이가 둘 다(모두) 온 날: 명단의 그 이름을 아이마다 한 칸씩으로 나눔 ("여름" → "여름 페키니즈", "여름 포메라니안")
 // 같은 이름 아이 중 지금 골라 둔 아이들 (여러 마리 가능)
@@ -2162,7 +2146,7 @@ const tellApart = (c, asked) => {
   if (!c.dd_pet_id) bits.push("다이얼독 없음");
   return bits.join(" · ");
 };
-// 이름이 같은 아이가 여럿이면: 하나씩 번호로 물어봄 ("1. 페키니즈 2. 포메라니안"). 최근 자주 온 아이를 1번(기본값)으로
+// 이름이 같은 아이가 여럿이면: 묻지 않고 최근 자주 온 아이를 골라 둠 (명단 화면에서 고칠 수 있음)
 async function suggestPicks(d) {
   const amb = d.names.map((n) => [n, matchDog(n, d, false).choices]).filter(([, c]) => c);
   if (!amb.length) return;
@@ -2174,24 +2158,11 @@ async function suggestPicks(d) {
   d.pick = d.pick || {};
   d.guessed = new Set();
   for (const [n, c] of amb) {
+    if (d.pick[norm(n)]) continue;
+    // 창을 띄우지 않고, 최근 더 자주 온 아이를 골라 둠. 명단 화면(사진과 함께)에서 바로 고칠 수 있어요
     const list = [...c].sort((a, b) => (score.get(b.id) || 0) - (score.get(a.id) || 0));
-    const all = list.length + 1;
-    const v = prompt(`'${n}' 이름의 아이가 ${list.length}마리예요. 오늘 온 아이 번호를 눌러 주세요\n` +
-      list.map((x, i) => `${i + 1}. ${tellApart(x, n) || x.name}${score.get(x.id) ? ` (최근 ${score.get(x.id)}번 옴)` : ""}`).join("\n") +
-      `\n${all}. ${list.length === 2 ? "둘 다" : "모두"} 왔어요` +
-      `\n0. ${list.length === 2 ? "둘 다" : "모두"} 아님 (처음 오는 아이)` +
-      (list.length > 2 ? `\n\n여러 마리가 왔으면 1,3처럼 쉼표로 같이 적어 주세요` : ""), "1");
-    if (v === null) continue; // 취소하면 아래 명단에서 직접 고르게
-    if (String(v).trim() === "0") { d.pick[norm(n)] = NEW_DOG; continue; }
-    if (+v === all) { splitBoth(d, n, list); continue; }
-    const nums = [...new Set(String(v).split(/[^0-9]+/).filter(Boolean).map(Number))];
-    if (nums.length > 1) {
-      const many = nums.map((x) => list[x - 1]).filter(Boolean);
-      if (many.length > 1) { splitBoth(d, n, many); continue; }
-      if (many.length === 1) { d.pick[norm(n)] = many[0].id; continue; }
-    }
-    const got = list[+v - 1];
-    if (got) d.pick[norm(n)] = got.id;
+    const top = score.get(list[0].id) || 0, second = score.get(list[1]?.id) || 0;
+    if (top > second) { d.pick[norm(n)] = list[0].id; d.guessed.add(norm(n)); }
   }
 }
 
@@ -2217,7 +2188,7 @@ async function confirmRoll() {
         const dayGuest = isDaycareName(state.draft, name) && !isKinderName(state.draft, name) && !isHotelName(state.draft, name);
         const guest = (isHotelName(state.draft, name) || dayGuest) && !isKinderName(state.draft, name);
         if (!guest && state.dogs.some((x) => !x.auto && norm(x.name) === norm(nm))) {
-          const v = prompt(`'${name}' 이름의 아이가 이미 명단에 있어요.\n처음 오는 아이를 구분할 이름을 적어 주세요 (예: ${name} 푸들)`, `${name} `);
+          const v = await uiPrompt(`'${name}' 이름의 아이가 이미 명단에 있어요.\n처음 오는 아이를 구분할 이름을 적어 주세요 (예: ${name} 푸들)`, `${name} `);
           if (v === null || !v.trim()) throw new Error("cancel");
           nm = v.trim();
         }
@@ -2275,12 +2246,12 @@ async function confirmRoll() {
       const { data: redo } = await sb.from("photos").select("id").eq("day", state.day).in("status", ["done", "review", "error"]).neq("confidence", "manual");
       let ids = (redo || []).map((x) => x.id);
       // 이미 분류된 사진은 물어보고 나서만 다시 분류
-      if (ids.length && !confirm(`명단 없이 먼저 분류된 사진 ${ids.length}장이 있어요.\n명단 기준으로 다시 분류할까요?\n\n(취소하면 지금 분류 그대로 둬요. 직원이 고친 사진은 어느 쪽이든 그대로예요)`)) ids = [];
+      if (ids.length && !await uiConfirm(`명단 없이 먼저 분류된 사진 ${ids.length}장이 있어요.\n명단 기준으로 다시 분류할까요?\n\n(취소하면 지금 분류 그대로 둬요. 직원이 고친 사진은 어느 쪽이든 그대로예요)`)) ids = [];
       for (let i = 0; i < ids.length; i += 200) await sb.from("photos").update({ status: "pending", dog_ids: [] }).in("id", ids.slice(i, i + 200));
       if (ids.length) toast(`명단 없이 분류됐던 사진 ${ids.length}장을 명단 기준으로 다시 분류할게요`);
     } else {
       const left = state.photos.filter((p) => (p.status === "review" || p.status === "error") && p.confidence !== "manual").length;
-      if (left && confirm(`명단이 바뀌었어요. 분류 안 된 사진 ${left}장을 새 명단으로 다시 분류할까요?`)) { await redoUnsortedWithRoll(false); return; }
+      if (left && await uiConfirm(`명단이 바뀌었어요. 분류 안 된 사진 ${left}장을 새 명단으로 다시 분류할까요?`)) { await redoUnsortedWithRoll(false); return; }
     }
   } catch { /* 무시 */ }
   renderPhotos();
@@ -2795,7 +2766,7 @@ async function openReclassifyReview(results, failed) {
     }));
     $$("[data-rc-move]", ov).forEach((b) => b.addEventListener("click", async () => {
       const rs = byKey.get(b.dataset.rcMove);
-      const typed = prompt(`이 ${cnt(rs)}장을 어느 아이로 넣을까요? (이름)`, "");
+      const typed = await uiPrompt(`이 ${cnt(rs)}장을 어느 아이로 넣을까요? (이름)`, "");
       if (!typed || !typed.trim()) return;
       const to = await findOrCreateDog(typed.trim());
       if (!to) return;
@@ -3139,7 +3110,7 @@ $("#sheet-groom").addEventListener("click", async (e) => {
   const btn = e.currentTarget;
   let dog = dogById(ids[0]);
   if (ids.length > 1) { dog = await pickRefDog(btn, ids.map(dogById).filter(Boolean)); if (!dog) return; }
-  if (!confirm(`${dog.name}의 새 모습(미용 후)으로 DB에 등록할까요?\n여러 마리가 나온 사진이면 등록하지 말아 주세요.`)) return;
+  if (!await uiConfirm(`${dog.name}의 새 모습(미용 후)으로 DB에 등록할까요?\n여러 마리가 나온 사진이면 등록하지 말아 주세요.`)) return;
   const label = btn.textContent;
   btn.disabled = true; btn.textContent = "등록 중…";
   try {
@@ -3243,7 +3214,7 @@ $("#sheet-save").addEventListener("click", async () => {
 // 이 사진으로 아이 등록 (이름은 꼭 적음)
 $("#sheet-new").addEventListener("click", async () => {
   const p = sheetPhoto;
-  const name = prompt("이 아이 이름을 적어 주세요 (호텔링 아이도 이름으로 등록해요)", "");
+  const name = await uiPrompt("이 아이 이름을 적어 주세요 (호텔링 아이도 이름으로 등록해요)", "");
   if (name === null) return;
   if (!name.trim()) { toast("이름을 적어 주세요. 모르는 아이는 '모르는 아이' 칸에 그대로 두면 돼요"); return; }
   const { data: dog, error } = await sb.from("dogs")
@@ -3283,7 +3254,7 @@ $("#sheet-out").addEventListener("click", async () => {
 });
 
 $("#sheet-del").addEventListener("click", async () => {
-  if (!confirm("이 사진을 완전히 삭제할까요? 되돌릴 수 없어요.")) return;
+  if (!await uiConfirm("이 사진을 완전히 삭제할까요? 되돌릴 수 없어요.")) return;
   const p = sheetPhoto;
   await sb.storage.from("photos").remove([p.path, p.thumb_path]);
   await sb.from("photos").delete().eq("id", p.id);
@@ -3530,7 +3501,7 @@ async function saveAll(btn, onlyUnsorted = false) {
 async function removeFromToday(dog) {
   if (!dog) return;
   const mine = state.photos.filter((p) => p.dog_ids.includes(dog.id));
-  if (!confirm(`'${dog.name}'을(를) 오늘 명단에서 뺄까요?${mine.length ? `\n이 아이로 분류된 사진 ${mine.length}장은 다른 아이로 다시 분류할게요.` : ""}`)) return;
+  if (!await uiConfirm(`'${dog.name}'을(를) 오늘 명단에서 뺄까요?${mine.length ? `\n이 아이로 분류된 사진 ${mine.length}장은 다른 아이로 다시 분류할게요.` : ""}`)) return;
   await sb.from("assignments").delete().eq("day", state.day).eq("dog_id", dog.id);
   state.attendance.delete(dog.id);
   state.hotel.delete(dog.id);
@@ -3550,12 +3521,12 @@ async function addNameToToday(name, hotel) {
   let m = matchDog(name, null);
   let dog = m.dog;
   if (!dog && m.choices) {
-    const v = prompt(`'${name}' 이름의 아이가 여럿이에요. 번호를 골라 주세요\n` + m.choices.map((c, i) => `${i + 1}. ${c.name}`).join("\n"), "1");
+    const v = await uiPrompt(`'${name}' 이름의 아이가 여럿이에요. 번호를 골라 주세요\n` + m.choices.map((c, i) => `${i + 1}. ${c.name}`).join("\n"), "1");
     if (v === null) return;
     dog = m.choices[+v - 1];
   }
   if (!dog && m.similar) {
-    const got = askSimilar(name, m.similar);
+    const got = await askSimilar(name, m.similar);
     if (got === undefined) return;
     dog = got;
   }
@@ -3715,7 +3686,7 @@ async function openFix(dog, box) {
     toast("실수 기록을 지웠어요");
   }));
   $("[data-fix-reset]", box).addEventListener("click", async () => {
-    if (!confirm(`${dog.name}의 학습 내용(배운 사진 ${learnedRefs.length}장, 실수 기록 ${les?.length || 0}개, AI 구분 포인트)을 지울까요?`)) return;
+    if (!await uiConfirm(`${dog.name}의 학습 내용(배운 사진 ${learnedRefs.length}장, 실수 기록 ${les?.length || 0}개, AI 구분 포인트)을 지울까요?`)) return;
     for (const r of learnedRefs) await removeRef(dog, r);
     if (les?.length) {
       await sb.from("lessons").delete().in("id", les.map((l) => l.id));
@@ -3808,7 +3779,7 @@ async function renderRoster() {
   $("#del-all-auto")?.addEventListener("click", async () => {
     const ids = state.dogs.filter((d) => d.auto).map((d) => d.id);
     if (!ids.length) return;
-    if (!confirm(`이름 없는 그룹 ${ids.length}개를 모두 삭제할까요?\n사진은 지워지지 않고 '분류 안 된 사진'으로 돌아가요.`)) return;
+    if (!await uiConfirm(`이름 없는 그룹 ${ids.length}개를 모두 삭제할까요?\n사진은 지워지지 않고 '분류 안 된 사진'으로 돌아가요.`)) return;
     await deleteDogs(ids);
   });
 
@@ -3818,7 +3789,7 @@ async function renderRoster() {
     $$("[data-view-ref]", row).forEach((im) => im.addEventListener("click", () => openRefView(dog, +im.dataset.viewRef)));
     $$("[data-del-ref]", row).forEach((x) => x.addEventListener("click", async () => {
       const r = dog.dog_refs.find((y) => y.id === x.dataset.delRef);
-      const v = prompt(`${dog.name}에서 이 사진을 뺄게요.\n다른 아이 사진이면 그 아이 이름을 써 주세요 (그 아이 대표 사진으로 옮겨요).\n그냥 빼려면 비워 두고 확인`, "");
+      const v = await uiPrompt(`${dog.name}에서 이 사진을 뺄게요.\n다른 아이 사진이면 그 아이 이름을 써 주세요 (그 아이 대표 사진으로 옮겨요).\n그냥 빼려면 비워 두고 확인`, "");
       if (v === null) return;
       if (v.trim()) {
         const to = await findOrCreateDog(v.trim());
@@ -3843,13 +3814,13 @@ async function renderRoster() {
     }));
     $("[data-edit]", row).addEventListener("click", async () => {
       if (dog.auto) { if (await renameDog(dog)) renderRoster(); return; }
-      const name = prompt("이름", dog.name);
+      const name = await uiPrompt("이름", dog.name);
       if (name === null) return;
       if (dog.dd_pet_id && name.trim() && baseName(name) !== baseName(dog.name) &&
-        !confirm(`'${dog.name}'은(는) 다이얼독에 등록된 이름이에요.\n이름을 바꾸면 다이얼독 명단과 달라져서 헷갈릴 수 있어요.\n보드에 다르게 쓰는 것뿐이라면 바꾸지 않아도 돼요(명단 확정 때 같은 아이로 묶어 드려요).\n\n그래도 '${name.trim()}'(으)로 바꿀까요?`)) return;
-      const note = prompt("특징 (견종·털색·무늬)", dog.note || "");
+        !await uiConfirm(`'${dog.name}'은(는) 다이얼독에 등록된 이름이에요.\n이름을 바꾸면 다이얼독 명단과 달라져서 헷갈릴 수 있어요.\n보드에 다르게 쓰는 것뿐이라면 바꾸지 않아도 돼요(명단 확정 때 같은 아이로 묶어 드려요).\n\n그래도 '${name.trim()}'(으)로 바꿀까요?`)) return;
+      const note = await uiPrompt("특징 (견종·털색·무늬)", dog.note || "");
       if (note === null) return;
-      const tips = prompt("구분 포인트 (닮은 아이와 다른 점: 꼬리 길이, 얼굴 점, 귀 색 등)", dog.tips || "");
+      const tips = await uiPrompt("구분 포인트 (닮은 아이와 다른 점: 꼬리 길이, 얼굴 점, 귀 색 등)", dog.tips || "");
       if (tips === null) return;
       await sb.from("dogs").update({ name: name.trim() || dog.name, note: note.trim(), tips: tips.trim() || null }).eq("id", dog.id);
       Object.assign(dog, { name: name.trim() || dog.name, note: note.trim(), tips: tips.trim() || null });
@@ -3867,11 +3838,11 @@ async function renderRoster() {
     $("[data-show-off]", row)?.addEventListener("click", () => { state.showOff.add(dog.id); renderRoster(); });
     $("[data-delete-dog]", row)?.addEventListener("click", async () => {
       if (dog.auto) {
-        if (!confirm(`'${dog.name}' 그룹을 삭제할까요?\n이 그룹의 사진은 지워지지 않고 '분류 안 된 사진'으로 돌아가요.`)) return;
+        if (!await uiConfirm(`'${dog.name}' 그룹을 삭제할까요?\n이 그룹의 사진은 지워지지 않고 '분류 안 된 사진'으로 돌아가요.`)) return;
       } else {
         const n = (dog.dog_refs || []).length;
-        if (!confirm(`'${dog.name}'${dog.breed ? ` (${dog.breed})` : ""}을(를) DB에서 완전히 지울까요?\n\n· 대표 사진 ${n}장, AI가 배운 내용, 실수 기록이 모두 지워져요\n· 지난 날짜 사진은 남고, 이 아이 표시만 빠져요\n· 되돌릴 수 없어요\n\n잠깐 안 오는 아이면 '숨기기'(휴면)를 쓰세요.`)) return;
-        if (prompt(`정말 지우려면 이름 '${dog.name}'을(를) 그대로 적어 주세요`) !== dog.name) { toast("이름이 달라서 지우지 않았어요"); return; }
+        if (!await uiConfirm(`'${dog.name}'${dog.breed ? ` (${dog.breed})` : ""}을(를) DB에서 완전히 지울까요?\n\n· 대표 사진 ${n}장, AI가 배운 내용, 실수 기록이 모두 지워져요\n· 지난 날짜 사진은 남고, 이 아이 표시만 빠져요\n· 되돌릴 수 없어요\n\n잠깐 안 오는 아이면 '숨기기'(휴면)를 쓰세요.`)) return;
+        if (await uiPrompt(`정말 지우려면 이름 '${dog.name}'을(를) 그대로 적어 주세요`) !== dog.name) { toast("이름이 달라서 지우지 않았어요"); return; }
         // 실수 기록 사진(저장소)도 같이 정리
         const { data: les } = await sb.from("lessons").select("path").or(`wrong_dog.eq.${dog.id},right_dog.eq.${dog.id}`);
         const lp = (les || []).map((l) => l.path).filter(Boolean);
@@ -3882,7 +3853,7 @@ async function renderRoster() {
     $("[data-merge-cancel]", row).addEventListener("click", () => box.classList.add("hidden"));
     $("[data-merge-go]", row).addEventListener("click", async () => {
       const target = dogById($("select", box).value);
-      if (!target || !confirm(`'${dog.name}'의 사진과 대표 사진을 모두 '${target.name}'(으)로 옮기고 '${dog.name}'은(는) 지울까요?`)) return;
+      if (!target || !await uiConfirm(`'${dog.name}'의 사진과 대표 사진을 모두 '${target.name}'(으)로 옮기고 '${dog.name}'은(는) 지울까요?`)) return;
       const { error } = await sb.rpc("merge_dogs", { src: dog.id, dst: target.id });
       if (error) { toast("합치지 못했어요. 다시 시도해 주세요."); return; }
       toast(`'${target.name}'(으)로 합쳤어요`);
@@ -3959,10 +3930,10 @@ function renderImport(statusMap = null) {
       <p class="muted small">한 마리에 10~20초 정도 걸려요. 진행 중에는 창을 닫지 마세요.</p>`}`;
   if (statusMap) return;
   $$("[data-on]", box).forEach((c) => c.addEventListener("change", () => { importPlan[+c.dataset.on].on = c.checked; renderImport(); }));
-  $$("[data-rn]", box).forEach((b) => b.addEventListener("click", (e) => {
+  $$("[data-rn]", box).forEach((b) => b.addEventListener("click", async (e) => {
     e.preventDefault();
     const x = importPlan[+b.dataset.rn];
-    const v = prompt("강아지 이름", x.name);
+    const v = await uiPrompt("강아지 이름", x.name);
     if (!v || !v.trim()) return;
     x.name = v.trim();
     x.existing = state.dogs.find((d) => !d.auto && norm(d.name) === norm(x.name)) || null;
@@ -4106,7 +4077,7 @@ async function renderUpLinks() {
     </div>`).join("") : `<p class="muted small">아직 링크가 없어요.</p>`;
   $$("#up-links [data-del]").forEach((b) => b.addEventListener("click", async () => {
     const l = list.find((x) => x.token === b.dataset.del);
-    if (!confirm(`'${l.label || "선생님 링크"}' 링크를 삭제할까요?\n이 링크로는 더 이상 사진을 올릴 수 없어요. (이미 올라온 사진은 그대로예요)`)) return;
+    if (!await uiConfirm(`'${l.label || "선생님 링크"}' 링크를 삭제할까요?\n이 링크로는 더 이상 사진을 올릴 수 없어요. (이미 올라온 사진은 그대로예요)`)) return;
     const { error } = await sb.from("upload_links").delete().eq("token", l.token);
     if (error) { toast("삭제하지 못했어요"); return; }
     toast("링크를 삭제했어요");
@@ -4115,17 +4086,17 @@ async function renderUpLinks() {
   $$("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
     const url = upUrl(b.dataset.copy);
     try { await navigator.clipboard.writeText(url); toast("링크를 복사했어요. 선생님 단톡방에 붙여 넣어 주세요"); }
-    catch { prompt("이 링크를 복사해 주세요", url); }
+    catch { await uiPrompt("이 링크를 복사해 주세요", url); }
   }));
   $$("[data-onoff]").forEach((b) => b.addEventListener("click", async () => {
     const l = list.find((x) => x.token === b.dataset.onoff);
-    if (l.active && !confirm("이 링크를 끄면 선생님들이 더 이상 올릴 수 없어요. 끌까요?")) return;
+    if (l.active && !await uiConfirm("이 링크를 끄면 선생님들이 더 이상 올릴 수 없어요. 끌까요?")) return;
     await sb.from("upload_links").update({ active: !l.active }).eq("token", l.token);
     renderUpLinks();
   }));
 }
 $("#up-new").addEventListener("click", async () => {
-  const label = prompt("링크 이름 (예: 선생님 단톡방)", "선생님 단톡방");
+  const label = await uiPrompt("링크 이름 (예: 선생님 단톡방)", "선생님 단톡방");
   if (label === null) return;
   const b = crypto.getRandomValues(new Uint8Array(18));
   const token = btoa(String.fromCharCode(...b)).replace(/[+/=]/g, (c) => ({ "+": "-", "/": "_", "=": "" }[c]));
@@ -4170,20 +4141,20 @@ async function renderStaff() {
   const label = (u) => u.name || u.email;
   $$("[data-st-name]", box).forEach((b) => b.addEventListener("click", async () => {
     const u = find(b.dataset.stName);
-    const v = prompt(`${u.email}의 이름`, u.name || "");
+    const v = await uiPrompt(`${u.email}의 이름`, u.name || "");
     if (v === null) return;
     try { await staffCall({ action: "rename", user_id: u.id, name: v }); renderStaff(); } catch (e) { toast(e.message); }
   }));
   $$("[data-st-pw]", box).forEach((b) => b.addEventListener("click", async () => {
     const u = find(b.dataset.stPw);
-    const v = prompt(`${label(u)}의 새 비밀번호 (6자 이상)\n바꾼 뒤 직원에게 알려 주세요.`, "");
+    const v = await uiPrompt(`${label(u)}의 새 비밀번호 (6자 이상)\n바꾼 뒤 직원에게 알려 주세요.`, "");
     if (v === null) return;
     if (v.length < 6) { toast("6자 이상으로 정해 주세요"); return; }
     try { await staffCall({ action: "reset", user_id: u.id, password: v }); toast(`${label(u)} 비밀번호를 바꿨어요`, 3500); } catch (e) { toast(e.message, 3500); }
   }));
   $$("[data-st-del]", box).forEach((b) => b.addEventListener("click", async () => {
     const u = find(b.dataset.stDel);
-    if (!confirm(`${label(u)}(${u.email}) 계정을 뺄까요?\n이 계정으로는 더 이상 로그인할 수 없어요. 사진과 명단은 그대로 남아요.`)) return;
+    if (!await uiConfirm(`${label(u)}(${u.email}) 계정을 뺄까요?\n이 계정으로는 더 이상 로그인할 수 없어요. 사진과 명단은 그대로 남아요.`)) return;
     try { await staffCall({ action: "remove", user_id: u.id }); toast(`${label(u)} 계정을 뺐어요`); renderStaff(); } catch (e) { toast(e.message, 3500); }
   }));
 }
@@ -4271,7 +4242,7 @@ async function confirmFamily(pid) {
   const forA = ed.photos.filter((p) => p.who === "A" || p.who === "both");
   const forB = ed.photos.filter((p) => p.who === "B" || p.who === "both");
   if (!forA.length || !ed.photos.some((p) => p.who === "B")) { toast("A·B 모두 사진이 한 장 이상 있어야 해요"); return; }
-  if (!confirm(`${parent.name}을(를) ${ed.a_name}(${forA.length}장) · ${ed.b_name}(${forB.length}장)으로 나눌까요?\n폴더와 알림장은 지금처럼 '${parent.name}' 하나로 나가요.`)) return;
+  if (!await uiConfirm(`${parent.name}을(를) ${ed.a_name}(${forA.length}장) · ${ed.b_name}(${forB.length}장)으로 나눌까요?\n폴더와 알림장은 지금처럼 '${parent.name}' 하나로 나가요.`)) return;
   const { data: row } = await sb.from("family_split").select("a_desc, b_desc").eq("dog_id", pid).single();
   const { data: kids, error } = await sb.from("dogs").insert([
     // 이름에 가족 이름을 붙여 둠 (다이얼독 가져오기 등에서 다른 '코코'와 섞이지 않게)
@@ -4292,7 +4263,7 @@ async function confirmFamily(pid) {
 }
 async function undoFamily(pid) {
   const parent = dogById(pid);
-  if (!confirm(`${parent?.name || ""} 나누기를 되돌릴까요? 한 마리씩 등록한 것만 지우고, 가족 이름과 원래 대표 사진은 그대로 있어요.`)) return;
+  if (!await uiConfirm(`${parent?.name || ""} 나누기를 되돌릴까요? 한 마리씩 등록한 것만 지우고, 가족 이름과 원래 대표 사진은 그대로 있어요.`)) return;
   const kids = (state.kids || []).filter((k) => k.parent_id === pid).map((k) => k.id);
   if (kids.length) {
     await sb.from("dog_refs").update({ dog_id: pid, dog_count: 1 }).in("dog_id", kids); // 옮겼던 대표 사진을 가족에게 돌려줌
@@ -4307,7 +4278,7 @@ async function renderDdLinks() {
   if (!box) return;
   const { data } = await sb.from("dd_push_links").select("*").eq("active", true).order("created_at", { ascending: false }).limit(1);
   const l = data?.[0];
-  box.innerHTML = l ? `<div class="dd-mark"><a class="dd-bm" href="${esc(ddBookmarklet(l.token))}" onclick="event.preventDefault();alert('이 버튼은 누르는 게 아니라 북마크바로 끌어다 놓는 거예요.')">📮 댕겨올개 알림장</a>
+  box.innerHTML = l ? `<div class="dd-mark"><a class="dd-bm" href="${esc(ddBookmarklet(l.token))}" onclick="event.preventDefault();uiAlert('이 버튼은 누르는 게 아니라 북마크바로 끌어다 놓는 거예요.')">📮 댕겨올개 알림장</a>
       <small class="muted">${l.last_used ? `마지막 사용 ${new Date(l.last_used).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "아직 안 써 봤어요"}</small>
       <button class="btn ghost mini" data-dd-copy>주소 복사</button></div>
       <p class="muted small">끌어다 놓기가 안 되면 ‘주소 복사’ 후 북마크를 하나 만들고 URL 칸에 붙여 넣어 주세요.</p>`
@@ -4315,12 +4286,12 @@ async function renderDdLinks() {
   $("#dd-new").textContent = l ? "북마크 새로 만들기 (예전 것은 꺼짐)" : "북마크 만들기";
   box.querySelector("[data-dd-copy]")?.addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(ddBookmarklet(l.token)); toast("복사했어요. 북마크 URL 칸에 붙여 넣어 주세요"); }
-    catch { prompt("이 주소를 복사해 주세요", ddBookmarklet(l.token)); }
+    catch { await uiPrompt("이 주소를 복사해 주세요", ddBookmarklet(l.token)); }
   });
 }
 $("#dd-new")?.addEventListener("click", async () => {
   const { data: old } = await sb.from("dd_push_links").select("token").eq("active", true);
-  if (old?.length && !confirm("새로 만들면 예전 북마크는 더 이상 작동하지 않아요. 새로 만들까요?")) return;
+  if (old?.length && !await uiConfirm("새로 만들면 예전 북마크는 더 이상 작동하지 않아요. 새로 만들까요?")) return;
   const b = crypto.getRandomValues(new Uint8Array(18));
   const token = btoa(String.fromCharCode(...b)).replace(/[+/=]/g, (c) => ({ "+": "-", "/": "_", "=": "" }[c]));
   if (old?.length) await sb.from("dd_push_links").update({ active: false }).eq("active", true);
@@ -4495,7 +4466,7 @@ $("#practice-clear").addEventListener("click", async () => {
   const { count } = await sb.from("photos").select("id", { count: "exact", head: true }).eq("practice", true);
   const withLearn = $("#practice-clear-learn").checked;
   if (!count && !withLearn) { toast("지울 학습 모드 사진이 없어요"); return; }
-  if (!confirm(`학습 모드로 올린 사진 ${count || 0}장을 모두 지울까요?${withLearn ? "\n학습 모드에서 배운 학습 사진·실수 기록도 함께 지워요." : ""}\n지운 사진은 되돌릴 수 없어요.`)) return;
+  if (!await uiConfirm(`학습 모드로 올린 사진 ${count || 0}장을 모두 지울까요?${withLearn ? "\n학습 모드에서 배운 학습 사진·실수 기록도 함께 지워요." : ""}\n지운 사진은 되돌릴 수 없어요.`)) return;
   const btn = $("#practice-clear"), msg = $("#practice-clear-msg");
   btn.disabled = true;
   try {
@@ -4538,7 +4509,7 @@ setInterval(async () => { const { data } = await sb.auth.getSession(); if (data.
 
 $("#purge").addEventListener("click", async () => {
   const cutoff = shiftDay(kstToday(), -+$("#purge-days").value);
-  if (!confirm(`${cutoff} 이전 사진을 모두 삭제할까요? 되돌릴 수 없어요.`)) return;
+  if (!await uiConfirm(`${cutoff} 이전 사진을 모두 삭제할까요? 되돌릴 수 없어요.`)) return;
   const msg = $("#purge-msg");
   try {
     const n = await deletePhotos((q) => q.lt("day", cutoff), (n) => { msg.textContent = `${n}장 삭제 중…`; });
@@ -4547,8 +4518,8 @@ $("#purge").addEventListener("click", async () => {
 });
 
 $("#reset-all").addEventListener("click", async () => {
-  if (!confirm("모든 사진과 강아지 그룹을 지울까요? 되돌릴 수 없어요.")) return;
-  if (prompt("확인을 위해 '초기화'라고 입력해 주세요") !== "초기화") return;
+  if (!await uiConfirm("모든 사진과 강아지 그룹을 지울까요? 되돌릴 수 없어요.")) return;
+  if (await uiPrompt("확인을 위해 '초기화'라고 입력해 주세요") !== "초기화") return;
   const msg = $("#reset-msg");
   try {
     await deletePhotos((q) => q, (n) => { msg.textContent = `사진 ${n}장 삭제 중…`; });
@@ -4581,8 +4552,8 @@ async function checkUpdate() {
   if (baseFp === null) { baseFp = fp; return; }
   if (fp !== baseFp) $("#update-bar").classList.remove("hidden");
 }
-$("#update-now").addEventListener("click", () => {
-  if (state.busy && !confirm("지금 분류 중이에요. 새로고침하면 남은 사진은 '남은 N장 분류하기'로 이어서 할 수 있어요. 새로고침할까요?")) return;
+$("#update-now").addEventListener("click", async () => {
+  if (state.busy && !await uiConfirm("지금 분류 중이에요. 새로고침하면 남은 사진은 '남은 N장 분류하기'로 이어서 할 수 있어요. 새로고침할까요?")) return;
   location.reload();
 });
 checkUpdate();

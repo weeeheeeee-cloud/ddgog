@@ -428,7 +428,7 @@ async function dropOnBoard(el) {
 
 async function copyText(text, msg) {
   try { await navigator.clipboard.writeText(text); toast(msg); }
-  catch { prompt("복사해 주세요", text); }
+  catch { await uiPrompt("복사해 주세요", text); }
 }
 // 모두에게 같은 링크 하나 (보호자가 아이를 고르고 전화번호 뒷자리로 확인)
 async function copyGroup() {
@@ -567,7 +567,7 @@ function openDogForm(dog) {
       const same = ps.dogs.filter((d) => nkey(d.name) === nkey(row.name));
       if (same.length) {
         const label = (d) => `${d.name}${d.phone ? ` · ${d.phone}` : ""}${d.address ? ` · ${d.address}` : " · 정보 없음"}`;
-        const v = prompt(`'${row.name}' 이름의 아이가 이미 있어요. 같은 아이면 번호를 눌러 주세요 — 그 아이에 지금 쓴 정보를 넣어요.\n` +
+        const v = await uiPrompt(`'${row.name}' 이름의 아이가 이미 있어요. 같은 아이면 번호를 눌러 주세요 — 그 아이에 지금 쓴 정보를 넣어요.\n` +
           same.map((d, i) => `${i + 1}. ${label(d)}`).join("\n") + `\n0. 다른 아이 (새로 따로 만들기)`, "1");
         if (v === null) return;
         const hit = same[+v - 1];
@@ -592,7 +592,7 @@ function openDogForm(dog) {
     else openManage();
   });
   $("[data-del]", ov)?.addEventListener("click", async () => {
-    if (!confirm(`'${dog.name}'을(를) 픽드랍 목록에서 삭제할까요?\n지금까지 신청 기록도 지워지고, 보호자 링크도 막혀요. 되돌릴 수 없어요.\n(잠깐 쉬는 거면 ‘링크 켜기’만 끄세요)`)) return;
+    if (!await uiConfirm(`'${dog.name}'을(를) 픽드랍 목록에서 삭제할까요?\n지금까지 신청 기록도 지워지고, 보호자 링크도 막혀요. 되돌릴 수 없어요.\n(잠깐 쉬는 거면 ‘링크 켜기’만 끄세요)`)) return;
     const { error } = await C.sb.from("pd_dogs").delete().eq("id", dog.id);
     if (error) { toast("삭제하지 못했어요"); return; }
     close(); await load(); draw(); openManage();
@@ -619,8 +619,8 @@ async function drawPushBtn() {
   el.innerHTML = label ? `<button class="btn ${st === "off" || st === "ios-browser" ? "primary" : "ghost"} sm">${label}</button>` : "";
   $("button", el)?.addEventListener("click", () => {
     if (st === "on") return testPush();
-    if (st === "denied") return alert("이 폰에서 댕겨올개 알림이 꺼져 있어요.\n폰 설정 → 알림에서 댕겨올개(또는 브라우저) 알림을 허용한 뒤 다시 눌러 주세요.");
-    if (st === "ios-browser") return alert("아이폰은 홈 화면에 추가한 댕겨올개 앱에서만 알림을 받을 수 있어요.\n\nSafari 공유 버튼 → ‘홈 화면에 추가’ 후, 홈 화면 아이콘으로 열어서 다시 눌러 주세요.");
+    if (st === "denied") return uiAlert("이 폰에서 댕겨올개 알림이 꺼져 있어요.\n폰 설정 → 알림에서 댕겨올개(또는 브라우저) 알림을 허용한 뒤 다시 눌러 주세요.");
+    if (st === "ios-browser") return uiAlert("아이폰은 홈 화면에 추가한 댕겨올개 앱에서만 알림을 받을 수 있어요.\n\nSafari 공유 버튼 → ‘홈 화면에 추가’ 후, 홈 화면 아이콘으로 열어서 다시 눌러 주세요.");
     enablePush();
   });
 }

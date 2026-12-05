@@ -262,7 +262,7 @@ async function openMember(id) {
   });
   $("[data-dorm]", ov).addEventListener("click", (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = "바꾸는 중…"; setDormant(m, !m.dormant, close); });
   $("[data-del]", ov)?.addEventListener("click", async () => {
-    if (!confirm(`'${m.name}' 회원을 삭제할까요? 되돌릴 수 없어요.\n(사진함 명단은 그대로예요)`)) return;
+    if (!await uiConfirm(`'${m.name}' 회원을 삭제할까요? 되돌릴 수 없어요.\n(사진함 명단은 그대로예요)`)) return;
     const { error } = await C.sb.from("kinder_members").delete().eq("id", m.id);
     if (error) { toast("삭제하지 못했어요"); return; }
     if ((forms || []).length) await C.sb.storage.from(FORM_BUCKET).remove(forms.map((f) => f.path));

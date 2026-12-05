@@ -339,7 +339,7 @@ async function openCustomer(id) {
   $("[data-fill]", ov)?.addEventListener("click", () => { close(); openCustomerForm(c); });
   $("[data-book]", ov).addEventListener("click", () => { close(); openBooking(null, { customer: c }); });
   $("[data-del]", ov).addEventListener("click", async () => {
-    if (!confirm(`'${custLabel(c)}' 고객을 삭제할까요?\n예약 ${bs.length}건과 상담지 사진도 함께 지워져요. 되돌릴 수 없어요.\n(사진 분류 명단은 그대로예요)`)) return;
+    if (!await uiConfirm(`'${custLabel(c)}' 고객을 삭제할까요?\n예약 ${bs.length}건과 상담지 사진도 함께 지워져요. 되돌릴 수 없어요.\n(사진 분류 명단은 그대로예요)`)) return;
     if ((forms || []).length) await C.sb.storage.from("hotel-forms").remove(forms.map((f) => f.path));
     const { error } = await C.sb.from("hotel_customers").delete().eq("id", c.id);
     if (error) { toast("삭제하지 못했어요"); return; }
@@ -467,13 +467,13 @@ function openCustomerForm(cust, preset = {}) {
   }
   drawPets();
   $("#cf-addpet", ov).addEventListener("click", () => { pets.push({ name: "" }); drawPets(); });
-  $("#cf-linkpet", ov).addEventListener("click", () => {
-    const name = prompt("연결할 명단 아이 이름");
+  $("#cf-linkpet", ov).addEventListener("click", async () => {
+    const name = await uiPrompt("연결할 명단 아이 이름");
     if (!name) return;
     const linked = new Set(hs.pets.filter((p) => p.dog_id && p.customer_id !== cust?.id).map((p) => p.dog_id));
     const hits = C.dogs.filter((d) => !d.auto && d.name.includes(name.trim()));
     if (!hits.length) { toast("명단에 없는 이름이에요"); return; }
-    const d = hits.length === 1 ? hits[0] : hits[(+prompt(hits.map((h, i) => `${i + 1}. ${dogShow(h)}`).join("\n") + "\n\n번호를 골라 주세요", "1") || 1) - 1];
+    const d = hits.length === 1 ? hits[0] : hits[(+await uiPrompt(hits.map((h, i) => `${i + 1}. ${dogShow(h)}`).join("\n") + "\n\n번호를 골라 주세요", "1") || 1) - 1];
     if (!d) return;
     if (linked.has(d.id) || pets.some((p) => p.dog_id === d.id)) { toast(`${d.name}은(는) 이미 다른 호텔링 고객에 있어요`); return; }
     const empty = pets.find((p) => !p.name && !p.dog_id);
@@ -581,7 +581,7 @@ function openCustomerForm(cust, preset = {}) {
       await load();
       draw();
       const saved = custById(id);
-      if (aiStay && confirm(`상담지에 입실 ${md(aiStay.check_in)}${aiStay.check_out ? ` → 퇴실 ${md(aiStay.check_out)}` : ""}이(가) 적혀 있어요.\n이 날짜로 예약도 만들까요?`)) {
+      if (aiStay && await uiConfirm(`상담지에 입실 ${md(aiStay.check_in)}${aiStay.check_out ? ` → 퇴실 ${md(aiStay.check_out)}` : ""}이(가) 적혀 있어요.\n이 날짜로 예약도 만들까요?`)) {
         openBooking(null, { customer: saved, ...aiStay });
       } else openCustomer(id);
     } catch (err) {
@@ -1034,7 +1034,7 @@ function openBooking(bk, preset = {}) {
         if (error) { toast("저장하지 못했어요"); return; }
         let breed = dogBreed(qd);
         if (!breed && nameCount(qd.name, { dogId: qd.id }) > 0) {
-          breed = (prompt(`‘${baseName(qd.name)}’ 이름의 아이가 또 있어요. 견종을 적어 주세요`) || "").trim();
+          breed = (await uiPrompt(`‘${baseName(qd.name)}’ 이름의 아이가 또 있어요. 견종을 적어 주세요`) || "").trim();
           if (!breed) { await C.sb.from("hotel_customers").delete().eq("id", cu.id); toast("견종을 적어야 저장돼요"); return; }
         }
         const pr = await C.sb.from("hotel_pets").insert({ customer_id: cu.id, name: baseName(qd.name), breed, dog_id: qd.id });
@@ -1080,12 +1080,12 @@ function openBooking(bk, preset = {}) {
     await refresh();
   });
   $("#bk-cancel", ov)?.addEventListener("click", async () => {
-    if (!confirm(`${b.label} ${md(b.check_in)} 예약을 취소할까요?\n기록은 남고 캘린더에서만 빠져요.`)) return;
+    if (!await uiConfirm(`${b.label} ${md(b.check_in)} 예약을 취소할까요?\n기록은 남고 캘린더에서만 빠져요.`)) return;
     await C.sb.from("hotel_bookings").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", bk.id);
     close(); toast("예약을 취소했어요"); refresh();
   });
   $("#bk-del", ov)?.addEventListener("click", async () => {
-    if (!confirm(`${b.label} ${md(b.check_in)} 예약을 완전히 삭제할까요?\n이용 이력에서도 사라져요. 되돌릴 수 없어요.`)) return;
+    if (!await uiConfirm(`${b.label} ${md(b.check_in)} 예약을 완전히 삭제할까요?\n이용 이력에서도 사라져요. 되돌릴 수 없어요.`)) return;
     await C.sb.from("hotel_bookings").delete().eq("id", bk.id);
     close(); toast("예약을 삭제했어요"); refresh();
   });
