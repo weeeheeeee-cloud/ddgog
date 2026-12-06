@@ -25,6 +25,10 @@ const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 
 const addDays = (d: string, n: number) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 const mondayOf = (d: string) => { const w = new Date(d + "T00:00:00Z").getUTCDay(); return addDays(d, -((w + 6) % 7)); };
 const weekStartMs = (w: string) => Date.parse(w + "T00:00:00+09:00");
+// 이 시각 이후에 바뀐 요일·메모를 초록색(중간 변경)으로 표시. 기본은 그 주 월요일 0시
+// 예외: 12/6(일)은 보호자 안내를 늦게 보내서, 12/7 주는 12/6 오후 9시부터 초록색
+const CHANGE_FROM: Record<string, string> = { "2026-12-07": "2026-12-06T21:00:00+09:00" };
+const changeFromMs = (w: string) => (CHANGE_FROM[w] ? Date.parse(CHANGE_FROM[w]) : weekStartMs(w));
 const SITE = "https://weeeheeeee-cloud.github.io/ddgog/";
 
 type Admin = ReturnType<typeof createClient>;
@@ -193,7 +197,7 @@ Deno.serve(async (req) => {
       const added = days.filter((d) => !oldDays.has(d));
       const removed = [...oldDays].filter((d) => !days.includes(d)).sort((a, b) => a - b);
       const memoChanged = (old?.memo ?? "") !== (memo ?? "");
-      const mid = Date.now() >= weekStartMs(w); // 주가 이미 시작됨 → 중간 변경
+      const mid = Date.now() >= changeFromMs(w); // 주가 이미 시작됨(또는 예외 시각 이후) → 중간 변경
 
       const dayAdded: Record<string, string> = { ...(old?.day_added ?? {}) };
       const dayRemoved: Record<string, string> = { ...(old?.day_removed ?? {}) };
