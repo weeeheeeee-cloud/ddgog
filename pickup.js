@@ -312,6 +312,9 @@ function openQuick() {
   $("[data-save]", ov).addEventListener("click", async (e) => {
     const name = nameIn.value.trim();
     if (!name) { toast("이름을 넣어 주세요"); nameIn.focus(); return; }
+    // 같은 이름 아이가 이미 있으면 새로 만들지 않도록 한 번 더 확인 (뽀이·이몽이 두 번 생겼던 일)
+    const twin = ps.dogs.find((d) => nkey(d.name) === nkey(name));
+    if (twin && !(await uiConfirm(`'${twin.name}'은(는) 이미 있어요.\n같은 아이면 [취소]를 누르고 위의 '${twin.name}' 버튼을 눌러 요일만 넣어 주세요.\n이름만 같은 다른 아이라서 새로 만들 때만 [확인]을 눌러 주세요.`))) return;
     const days = $$("#pk-q-days .on", ov).map((b) => +b.dataset.p);
     e.target.disabled = true;
     const kind = $("#pk-kind .on", ov)?.dataset.kind || "occasional";
