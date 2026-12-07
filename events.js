@@ -1,5 +1,5 @@
-// 행사 참석 탭 (보호자는 ev.html?k=행사열쇠 링크에서 참석/불참·인원을 고르고, 선생님은 여기서 목록 확인)
-// app.js 가 행사 탭을 열 때 renderEvents(ctx) 로 부름
+// 이벤트 참석 탭 (보호자는 ev.html?k=이벤트열쇠 링크에서 참석/불참·인원을 고르고, 선생님은 여기서 목록 확인)
+// app.js 가 이벤트 탭을 열 때 renderEvents(ctx) 로 부름
 
 let C = null; // { sb, toast, esc, owner, root }
 const $ = (s, el = document) => el.querySelector(s);
@@ -77,9 +77,9 @@ function draw() {
   root.innerHTML = `
     <div class="ev-pick">
       ${es.events.map((e) => `<button class="ev-chip ${e.id === es.cur ? "on" : ""}" data-ev="${e.id}">${esc(e.title)}<small>${+e.day.slice(5, 7)}/${+e.day.slice(8, 10)}</small></button>`).join("")}
-      <button class="btn ghost sm" id="ev-new">＋ 새 행사</button>
+      <button class="btn ghost sm" id="ev-new">＋ 새 이벤트</button>
     </div>
-    ${!ev ? `<section class="card"><p class="muted">아직 행사가 없어요. ‘＋ 새 행사’를 눌러 만들어 주세요.</p></section>` : `
+    ${!ev ? `<section class="card"><p class="muted">아직 이벤트가 없어요. ‘＋ 새 이벤트’를 눌러 만들어 주세요.</p></section>` : `
     <section class="card">
       <div class="ev-head">
         <div>
@@ -133,9 +133,9 @@ function openForm(ev) {
   ov.className = "modal-back";
   ov.style.cssText = "position:fixed;inset:0;z-index:1000;background:rgba(0,20,50,.5);display:flex;align-items:center;justify-content:center;padding:16px";
   ov.innerHTML = `<div class="card" style="width:min(460px,100%);margin:0">
-    <h2 style="margin:0;color:var(--navy)">${ev ? "행사 수정" : "새 행사"}</h2>
+    <h2 style="margin:0;color:var(--navy)">${ev ? "이벤트 수정" : "새 이벤트"}</h2>
     <div class="ev-form">
-      <label>행사 이름</label><input id="evf-title" value="${esc(ev?.title || "")}" placeholder="예: 크리스마스 파티">
+      <label>이벤트 이름</label><input id="evf-title" value="${esc(ev?.title || "")}" placeholder="예: 크리스마스 파티">
       <label>날짜</label><input id="evf-day" type="date" value="${esc(ev?.day || "")}">
       <label>보호자에게 보일 안내 <small class="muted">선택</small></label>
       <textarea id="evf-note" rows="3" placeholder="예: 오후 2시 · 댕겨올개 2층 · 간식 준비해 드려요">${esc(ev?.note || "")}</textarea>
@@ -152,7 +152,7 @@ function openForm(ev) {
   $("#evf-cancel", ov).addEventListener("click", close);
   $("#evf-save", ov).addEventListener("click", async () => {
     const title = $("#evf-title", ov).value.trim(), day = $("#evf-day", ov).value, note = $("#evf-note", ov).value.trim() || null;
-    if (!title || !day) return C.toast("행사 이름과 날짜를 넣어 주세요");
+    if (!title || !day) return C.toast("이벤트 이름과 날짜를 넣어 주세요");
     const q = ev ? C.sb.from("events").update({ title, day, note }).eq("id", ev.id).select().single()
       : C.sb.from("events").insert({ title, day, note }).select().single();
     const { data, error } = await q;
@@ -160,7 +160,7 @@ function openForm(ev) {
     es.cur = data.id; close(); await loadEvents(); await loadRsvps(); draw(); C.toast("저장했어요");
   });
   $("#evf-del", ov)?.addEventListener("click", async () => {
-    const ok = window.uiConfirm ? await window.uiConfirm(`‘${ev.title}’ 행사와 받은 응답 ${es.rsvps.length}개를 모두 지울까요? 되돌릴 수 없어요.`) : confirm("지울까요?");
+    const ok = window.uiConfirm ? await window.uiConfirm(`‘${ev.title}’ 이벤트와 받은 응답 ${es.rsvps.length}개를 모두 지울까요? 되돌릴 수 없어요.`) : confirm("지울까요?");
     if (!ok) return;
     const { error } = await C.sb.from("events").delete().eq("id", ev.id);
     if (error) return C.toast("지우지 못했어요: " + error.message);
