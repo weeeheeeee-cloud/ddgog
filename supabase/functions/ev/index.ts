@@ -1,7 +1,7 @@
 // 행사 참석 (보호자 링크 ev.html?k=행사열쇠)
 //  action "get"  { k }                                        → { event: { title, day, note, open } }
 //  action "find" { k, phone }                                 → { dogs: [이름], prev: 이미 한 응답 | null }
-//                 보호자 번호로 우리 아이 이름만 찾아 줌 (명단은 보여주지 않음). 못 찾아도 이름을 직접 쓰면 됨
+//                 보호자 번호로 우리 아이 이름만 찾아 줌 (유치원 명단·픽드랍·호텔링 고객) (명단은 보여주지 않음). 못 찾아도 이름을 직접 쓰면 됨
 //  action "save" { k, phone, dog_names, attend, people, memo } → { ok }  같은 번호로 다시 내면 고쳐짐
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -34,9 +34,10 @@ Deno.serve(async (req) => {
     if (!/^01\d{8,9}$/.test(num)) return json({ error: "전화번호를 정확히 입력해 주세요. (예: 010-1234-5678)" }, 400);
 
     if (body.action === "find") {
-      const [{ data: pd }, { data: km }, { data: prev }] = await Promise.all([
+      const [{ data: pd }, { data: km }, { data: hc }, { data: prev }] = await Promise.all([
         admin.from("pd_dogs").select("name, phone, note").eq("active", true),
         admin.from("kinder_members").select("name, phone, owners, active").eq("active", true),
+        admin.from("hotel_customers").select("phone, hotel_pets(name)"),
         admin.from("event_rsvps").select("dog_names, attend, people, memo").eq("event_id", ev.id).eq("phone", num).maybeSingle(),
       ]);
       const names = new Set<string>();
@@ -45,6 +46,8 @@ Deno.serve(async (req) => {
         const ps = [m.phone, ...((m.owners ?? []) as { phone?: string }[]).map((o) => o?.phone)].map(digits);
         if (ps.includes(num)) names.add(String(m.name).trim());
       }
+      for (const c of hc ?? []) if (phonesIn(String(c.phone ?? "")).includes(num) || digits(c.phone) === num)
+        for (const p of (c.hotel_pets ?? []) as { name?: string }[]) if (p?.name) names.add(String(p.name).trim());
       // 이름 정리: 괄호 설명 빼고, 같은 이름은 하나로
       const clean = [...new Set([...names].map((n) => n.replace(/\(.*?\)/g, "").trim()).filter(Boolean))];
       return json({ dogs: clean, prev: prev ?? null, open: !closed });
