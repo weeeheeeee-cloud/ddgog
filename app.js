@@ -203,7 +203,7 @@ async function addRefs(dog, files, onEach) {
   let added = 0;
   for (const f of files) {
     try {
-      const blob = await resize(f, 512, 0.85); // 여러 장을 AI가 한 번에 보도록 작게
+      const blob = await resize(f, 1600, 0.9); // DB에서 또렷하게 보이도록 크게 저장 (AI에는 잘라 낸 작은 사진이 감)
       const path = `${dog.id}-${Date.now()}-${added}.jpg`;
       const up = await sb.storage.from("refs").upload(path, blob, { contentType: "image/jpeg" });
       if (up.error) throw up.error;
@@ -3101,7 +3101,7 @@ async function learnFrom(p, ids, before) {
   if ((learned.get(k) || 0) >= 8) return;
   learned.set(k, (learned.get(k) || 0) + 1);
   try {
-    const { data: blob } = await sb.storage.from("photos").download(p.thumb_path);
+    const { data: blob } = await sb.storage.from("photos").download(p.path || p.thumb_path);
     const path = `${id}-learn-${Date.now()}.jpg`;
     const up = await sb.storage.from("refs").upload(path, await rotated(blob, p.rotation || 0), { contentType: "image/jpeg" });
     if (up.error) return;
@@ -3235,7 +3235,7 @@ $("#sheet-groom").addEventListener("click", async (e) => {
   try {
     const { data: blob } = await sb.storage.from("photos").download(p.path || p.thumb_path);
     if (!blob) throw new Error("download");
-    const img = await resize(await rotated(blob, p.rotation || 0), 768, 0.85);
+    const img = await resize(await rotated(blob, p.rotation || 0), 1600, 0.9);
     const path = `${dog.id}-groom-${Date.now()}.jpg`;
     const up = await sb.storage.from("refs").upload(path, img, { contentType: "image/jpeg" });
     if (up.error) throw up.error;
@@ -3339,7 +3339,7 @@ $("#sheet-new").addEventListener("click", async () => {
   const { data: dog, error } = await sb.from("dogs")
     .insert({ name: name.trim(), auto: false }).select().single();
   if (error) { toast("만들지 못했어요"); return; }
-  const { data: blob } = await sb.storage.from("photos").download(p.thumb_path);
+  const { data: blob } = await sb.storage.from("photos").download(p.path || p.thumb_path);
   const refPath = `${dog.id}-${Date.now()}.jpg`;
   await sb.storage.from("refs").upload(refPath, blob, { contentType: "image/jpeg" });
   await sb.from("dogs").update({ ref_path: refPath }).eq("id", dog.id);
