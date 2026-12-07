@@ -620,17 +620,24 @@ const HOTEL_V = Date.now();
 async function render() {
   drawSofar();
   $$(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === state.tab));
-  document.querySelector(".layout")?.classList.toggle("wide", state.tab === "hotel" || state.tab === "kinder" || state.tab === "pickup" || state.tab === "admin");
+  document.querySelector(".layout")?.classList.toggle("wide", state.tab === "hotel" || state.tab === "kinder" || state.tab === "pickup" || state.tab === "events" || state.tab === "admin");
   $("#app")?.classList.toggle("tab-admin", state.tab === "admin");
   $("#app")?.classList.toggle("tab-hotel", state.tab === "hotel");
   $("#app")?.classList.toggle("tab-kinder", state.tab === "kinder");
   $("#app")?.classList.toggle("tab-pickup", state.tab === "pickup");
   $("#app")?.classList.toggle("tab-board", state.tab === "board");
+  $("#app")?.classList.toggle("tab-events", state.tab === "events");
   $$(".tab").forEach((s) => s.classList.toggle("hidden", s.id !== "tab-" + state.tab));
   if (state.tab === "board") {
     Promise.all([loadDogs(), loadAttendance(), loadPractice()]).catch(() => {}); // 사진 자동 분류는 보드에 있어도 계속 돌도록
     document.querySelector(".layout")?.classList.remove("with-side");
     await drawTasks();
+    return;
+  }
+  if (state.tab === "events") { // 행사 참석: 보호자 응답 목록
+    document.querySelector(".layout")?.classList.remove("with-side");
+    const m = await import(`./events.js?v=${HOTEL_V}`);
+    await m.renderEvents({ sb, toast, esc, owner: !!state.owner, root: $("#tab-events") });
     return;
   }
   if (state.tab !== "pickup") await Promise.all([loadDogs(), loadAttendance(), loadPractice()]);
@@ -1599,6 +1606,8 @@ const dupName = (d) => !!d && !d.auto && state.dogs.some((x) => x.id !== d.id &&
 const breedTag = (d, always = false) => (d?.breed && (always || dupName(d)) ? ` <small class="breed">${esc(d.breed)}</small>` : "");
 const breedText = (d) => (d?.breed && dupName(d) ? ` (${d.breed})` : "");
 const fileLabel = (d) => (d?.breed && dupName(d) ? `${d.name}_${d.breed}` : d.name);
+// 다운로드 폴더 이름: 오늘 출석 보드에 H(호텔링)로 적힌 아이는 앞에 H_ 를 붙임 (파일 이름은 그대로)
+const folderLabel = (d) => (d && state.hotel?.has?.(d.id) ? "H_" : "") + fileLabel(d);
 // 보드 표시: K = 유치원생(다이얼독 아이), H = 호텔링.
 //  K → 다이얼독에 있는 아이 중에서만 찾음
 //  H만 있고 다이얼독에 같은 이름 아이가 있음 → 유치원생이 호텔링 중인지, 다른 호텔 손님인지 물어봄 (hotelAsk)
@@ -3496,7 +3505,7 @@ async function saveDogPhotos(dog, photos, btn, mode) {
     let root = null;
     if (mode === "folder") {
       root = await (await saveFolder()).getDirectoryHandle(state.day, { create: true });
-      const dir = await root.getDirectoryHandle(safeName(fileLabel(dog)), { create: true });
+      const dir = await root.getDirectoryHandle(safeName(folderLabel(dog)), { create: true });
       let n = 0;
       const r = await syncFolder(dir, dog, photos, () => { btn.textContent = `${++n}/${photos.length}`; });
       doneBanner(`'${state.day}/${dog.name}' 폴더 · 새로 받은 사진 ${r.added}장${r.kept ? ` (이미 받은 ${r.kept}장은 건너뜀)` : ""}`);
@@ -3512,7 +3521,7 @@ async function saveDogPhotos(dog, photos, btn, mode) {
     } else {
       const zip = new JSZip();
       files.forEach((f) => zip.file(f.name, f));
-      downloadBlob(await zip.generateAsync({ type: "blob" }), `${safeName(fileLabel(dog))}_${state.day}.zip`);
+      downloadBlob(await zip.generateAsync({ type: "blob" }), `${safeName(folderLabel(dog))}_${state.day}.zip`);
       doneBanner(`${dog.name} ${files.length}장 ZIP 다운로드 완료`);
     }
     learnVerified([dog.id]);
@@ -3592,11 +3601,11 @@ async function saveAll(btn, onlyUnsorted = false) {
     for (const [id, photos] of groups) {
       const dog = dogOf(id);
       if (root) {
-        const r = await syncFolder(await root.getDirectoryHandle(safeName(fileLabel(dog)), { create: true }), dog, photos,
+        const r = await syncFolder(await root.getDirectoryHandle(safeName(folderLabel(dog)), { create: true }), dog, photos,
           (skipped) => { skipped ? kept++ : added++; tick(); });
       } else {
         const files = await photoFiles(dog, photos, () => { added++; tick(); });
-        files.forEach((f) => zip.file(`${state.day}/${safeName(fileLabel(dog))}/${f.name}`, f));
+        files.forEach((f) => zip.file(`${state.day}/${safeName(folderLabel(dog))}/${f.name}`, f));
       }
     }
     if (zip) {

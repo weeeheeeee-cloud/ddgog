@@ -855,6 +855,7 @@ button.ho-tr:hover { background:#faf8f3; }
 
 /* ================= 픽드랍 ================= */
 #app.tab-pickup .date-row { display: none; }
+#app.tab-events .date-row { display: none; }
 .tabs button { position: relative; }
 .tab-dot { position: absolute; top: 8px; right: calc(50% - 30px); width: 8px; height: 8px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 2px var(--navy); }
 .pk-head { padding: 12px; }

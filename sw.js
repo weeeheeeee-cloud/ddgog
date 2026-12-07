@@ -62,7 +62,7 @@ self.addEventListener("notificationclick", (e) => {
     if (url) {
       // 열려 있는 댕겨올개 화면이 있으면 그 화면에서 탭만 바꿈
       const tab = new URL(url, self.location.href).hash.slice(1);
-      const w = wins.find((x) => !x.url.includes("up.html") && !x.url.includes("pd.html"));
+      const w = wins.find((x) => !x.url.includes("up.html") && !x.url.includes("pd.html") && !x.url.includes("ev.html"));
       if (w) { await w.focus(); if (tab) w.postMessage({ type: "open-tab", tab }); return; }
       return self.clients.openWindow(url);
     }

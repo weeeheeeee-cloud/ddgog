@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#003B89">
+<meta name="referrer" content="same-origin">
+<meta name="robots" content="noindex">
+<title>댕겨올개 행사 참석</title>
+<link rel="icon" type="image/png" href="logo-180.png">
+<link rel="apple-touch-icon" href="logo-180.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  :root { --navy:#003B89; --yellow:#FCCC00; --cream:#f0ede6; --cream-2:#e6e1d6; --ink:#0f1b2d; --muted:#6c7280; --ok:#15803d; --bad:#b91c1c; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; }
+  html { overflow-x:hidden; overflow-x:clip; }
+  body { font-family:Pretendard, -apple-system, "Apple SD Gothic Neo", sans-serif; background:var(--navy); color:var(--ink);
+         -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent; min-height:100vh; overflow-x:clip; }
+  button, input, textarea { font:inherit; }
+  input, textarea { font-size:16px !important; max-width:100%; min-width:0; }
+
+  .hero { color:var(--cream); padding:calc(26px + env(safe-area-inset-top)) 24px 62px; max-width:520px; margin:0 auto; }
+  .logo { width:64px; height:64px; border-radius:18px; display:block; }
+  .hero h1 { font-weight:900; font-size:32px; line-height:1.2; letter-spacing:-.02em; margin:22px 0 10px; word-break:keep-all; }
+  .hero h1 em { font-style:normal; color:var(--yellow); }
+  .hero .date { display:inline-block; background:var(--yellow); color:var(--navy); font-weight:900; font-size:15px; border-radius:999px; padding:6px 14px; }
+  .hero p { margin:12px 0 0; font-size:14.5px; font-weight:600; color:rgba(240,237,230,.85); line-height:1.55; white-space:pre-wrap; }
+
+  .sheet { background:var(--cream); border-radius:30px 30px 0 0; margin:-34px auto 0; max-width:520px; min-height:62vh;
+           padding:22px 18px calc(30px + env(safe-area-inset-bottom)); }
+  h2 { font-size:15px; font-weight:800; margin:22px 4px 10px; color:var(--navy); }
+  h2:first-child { margin-top:4px; }
+  h2 small { font-weight:600; color:var(--muted); font-size:12.5px; margin-left:4px; }
+  .in { width:100%; border:0; border-radius:16px; padding:14px 16px; background:#fff; color:var(--ink); }
+  textarea.in { min-height:76px; resize:vertical; }
+  .in::placeholder { color:#a6a29a; }
+
+  .yn { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .yn button { border:0; border-radius:20px; background:#fff; padding:18px 8px; font-size:19px; font-weight:900; color:#4b5260; cursor:pointer; box-shadow:0 1px 0 rgba(0,0,0,.04); }
+  .yn button small { display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin-top:2px; }
+  .yn button.on.y { background:var(--navy); color:#fff; box-shadow:0 4px 0 -1px #00265a; }
+  .yn button.on.n { background:#4b5260; color:#fff; }
+  .yn button.on small { color:rgba(255,255,255,.8); }
+
+  .cnt { display:flex; align-items:center; justify-content:center; gap:18px; background:#fff; border-radius:20px; padding:12px; }
+  .cnt button { width:52px; height:52px; border-radius:50%; border:0; background:var(--cream); color:var(--navy); font-size:28px; font-weight:900; cursor:pointer; }
+  .cnt button:disabled { opacity:.35; }
+  .cnt b { min-width:90px; text-align:center; font-size:30px; font-weight:900; color:var(--navy); }
+  .cnt b small { font-size:16px; margin-left:2px; }
+
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .chips button { border:1.5px solid #d6d0c3; background:#fff; border-radius:999px; padding:8px 14px; font-size:15px; font-weight:800; color:#4b5260; cursor:pointer; }
+  .chips button.on { background:var(--navy); border-color:var(--navy); color:#fff; }
+
+  .save { width:100%; margin-top:24px; border:0; border-radius:999px; background:var(--yellow); color:var(--navy); font-weight:900; font-size:19px;
+          padding:17px; cursor:pointer; box-shadow:0 8px 0 -2px #d8ae00, 0 14px 26px rgba(0,59,137,.16); }
+  .save:active { transform:translateY(4px); box-shadow:0 4px 0 -2px #d8ae00; }
+  .save:disabled { opacity:.55; pointer-events:none; }
+  .save.ghost { background:#fff; box-shadow:0 6px 0 -2px #d6d0c3; }
+
+  .done { margin-top:4px; background:var(--navy); color:var(--cream); border-radius:24px; padding:22px 20px; animation:pop .25s ease both; }
+  .done i { width:46px; height:46px; border-radius:50%; background:var(--yellow); color:var(--navy); display:grid; place-items:center; font-style:normal; font-size:24px; font-weight:900; }
+  .done b { display:block; font-size:21px; font-weight:900; margin-top:12px; }
+  .done span { display:block; margin-top:6px; font-size:14.5px; color:rgba(240,237,230,.85); line-height:1.55; white-space:pre-wrap; }
+  .prev { background:#fff4c2; color:#4a3b00; border-radius:16px; padding:12px 14px; font-size:14px; font-weight:600; margin-bottom:4px; }
+  .err { display:none; margin-top:16px; background:#fde8e6; color:var(--bad); font-weight:700; border-radius:16px; padding:13px 15px; font-size:14.5px; }
+  .err.on { display:block; }
+  .note { margin:22px 6px 0; font-size:13px; color:#6b6458; line-height:1.6; }
+  .loading { text-align:center; color:var(--muted); padding:40px 0; font-weight:600; }
+  .foot { text-align:center; color:#a29c8f; font-size:11px; letter-spacing:.2em; margin-top:30px; font-weight:700; }
+  .closed { text-align:center; padding:30px 10px; font-weight:800; color:var(--navy); font-size:17px; line-height:1.6; }
+  @keyframes pop { from { opacity:0; transform:scale(.96); } to { opacity:1; transform:none; } }
+</style>
+</head>
+<body>
+<header class="hero">
+  <img class="logo" src="logo.png" alt="댕겨올개">
+  <h1 id="title"><em>행사</em> 참석 여부</h1>
+  <span class="date hidden" id="date"></span>
+  <p id="desc">참석 여부와 오시는 인원을 알려 주세요.</p>
+</header>
+
+<main class="sheet">
+  <div id="body" class="loading">불러오는 중…</div>
+  <div id="err" class="err"></div>
+  <div class="foot">DAENGGYEOLGAE</div>
+</main>
+
+<script type="module">
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
+const FN = `${SUPABASE_URL}/functions/v1/ev`;
+const K = new URLSearchParams(location.search).get("k") || "";
+const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const dateLabel = (d) => { const t = new Date(d + "T00:00:00Z"); return `${t.getUTCMonth() + 1}월 ${t.getUTCDate()}일 (${DOW[t.getUTCDay()]})`; };
+const fmtPhone = (s) => { const d = String(s).replace(/\D/g, "").slice(0, 11); return d.length < 4 ? d : d.length < 8 ? `${d.slice(0, 3)}-${d.slice(3)}` : `${d.slice(0, 3)}-${d.slice(3, d.length - 4)}-${d.slice(-4)}`; };
+const PH_KEY = "ev-phone";
+
+async function call(body) {
+  const r = await fetch(FN, { method: "POST", headers: { "content-type": "application/json", apikey: SUPABASE_ANON_KEY }, body: JSON.stringify({ k: K, ...body }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error(j.error || "연결하지 못했어요. 잠시 후 다시 해 주세요.");
+  return j;
+}
+const err = (m) => { const e = $("#err"); e.textContent = m || ""; e.classList.toggle("on", !!m); };
+
+let EV = null;
+const F = { phone: "", dogs: [], pick: new Set(), typed: "", attend: null, people: 1, memo: "" };
+
+async function start() {
+  try {
+    const { event } = await call({ action: "get" });
+    EV = event;
+    $("#title").innerHTML = `<em>${esc(event.title)}</em><br>참석 여부`;
+    $("#date").textContent = dateLabel(event.day); $("#date").classList.remove("hidden");
+    document.title = `댕겨올개 · ${event.title}`;
+    if (event.note) $("#desc").textContent = event.note;
+    if (!event.open) { $("#body").className = ""; $("#body").innerHTML = `<div class="closed">응답이 마감되었어요.<br><small style="font-weight:600;color:#6c7280">문의는 댕겨올개로 연락 주세요.</small></div>`; return; }
+    stepPhone();
+  } catch (e) { $("#body").className = ""; $("#body").innerHTML = ""; err(e.message); }
+}
+
+function stepPhone() {
+  let saved = ""; try { saved = localStorage.getItem(PH_KEY) || ""; } catch { /* 괜찮음 */ }
+  $("#body").className = "";
+  $("#body").innerHTML = `
+    <h2>보호자 전화번호 <small>댕겨올개에 등록한 번호</small></h2>
+    <input class="in" id="ph" type="tel" inputmode="numeric" autocomplete="tel" placeholder="010-1234-5678" value="${esc(fmtPhone(saved))}">
+    <button class="save" id="next">다음</button>
+    <p class="note">같은 번호로 다시 들어오면 낸 응답을 고칠 수 있어요.</p>`;
+  const ph = $("#ph");
+  ph.addEventListener("input", () => { ph.value = fmtPhone(ph.value); });
+  const go = async () => {
+    err(""); const b = $("#next"); b.disabled = true; b.textContent = "확인 중…";
+    try {
+      const r = await call({ action: "find", phone: ph.value });
+      F.phone = ph.value; try { localStorage.setItem(PH_KEY, ph.value); } catch { /* 괜찮음 */ }
+      F.dogs = r.dogs || [];
+      if (r.prev) {
+        F.attend = r.prev.attend; F.people = r.prev.people || 1; F.memo = r.prev.memo || "";
+        const names = r.prev.dog_names.split(/\s*,\s*/).filter(Boolean);
+        F.pick = new Set(names.filter((n) => F.dogs.includes(n)));
+        F.typed = names.filter((n) => !F.dogs.includes(n)).join(", ");
+      } else { F.pick = new Set(F.dogs); F.typed = ""; }
+      stepForm(!!r.prev);
+    } catch (e) { err(e.message); b.disabled = false; b.textContent = "다음"; }
+  };
+  $("#next").addEventListener("click", go);
+  ph.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+}
+
+function stepForm(again) {
+  $("#body").innerHTML = `
+    ${again ? `<div class="prev">이미 응답하셨어요. 바꿀 부분만 고쳐서 다시 저장해 주세요.</div>` : ""}
+    <h2>참석하시나요?</h2>
+    <div class="yn">
+      <button class="y" data-a="1">참석할게요<small>YES</small></button>
+      <button class="n" data-a="0">못 가요<small>NO</small></button>
+    </div>
+    <div id="cnt-wrap">
+      <h2>오시는 인원 <small>보호자 수 (강아지 제외)</small></h2>
+      <div class="cnt"><button id="minus" aria-label="한 명 줄이기">−</button><b id="cnt"></b><button id="plus" aria-label="한 명 늘리기">+</button></div>
+    </div>
+    <h2>강아지 이름</h2>
+    ${F.dogs.length ? `<div class="chips">${F.dogs.map((n) => `<button data-n="${esc(n)}">${esc(n)}</button>`).join("")}</div>
+      <input class="in" id="typed" style="margin-top:8px" placeholder="다른 아이도 있으면 이름을 적어 주세요" value="${esc(F.typed)}">`
+      : `<input class="in" id="typed" placeholder="예: 코코, 보리" value="${esc(F.typed)}">`}
+    <h2>남길 말 <small>선택</small></h2>
+    <textarea class="in" id="memo" placeholder="궁금한 점이나 전할 말이 있으면 적어 주세요">${esc(F.memo)}</textarea>
+    <button class="save" id="save">${again ? "고쳐서 저장" : "응답 보내기"}</button>
+    <button class="save ghost" id="back" style="margin-top:14px">전화번호 다시 입력</button>`;
+  const draw = () => {
+    document.querySelectorAll(".yn button").forEach((b) => b.classList.toggle("on", F.attend === (b.dataset.a === "1")));
+    $("#cnt-wrap").style.display = F.attend === false ? "none" : "";
+    $("#cnt").innerHTML = `${F.people}<small>명</small>`;
+    $("#minus").disabled = F.people <= 1; $("#plus").disabled = F.people >= 20;
+    document.querySelectorAll(".chips button").forEach((b) => b.classList.toggle("on", F.pick.has(b.dataset.n)));
+  };
+  document.querySelectorAll(".yn button").forEach((b) => b.addEventListener("click", () => { F.attend = b.dataset.a === "1"; draw(); }));
+  $("#minus").addEventListener("click", () => { F.people = Math.max(1, F.people - 1); draw(); });
+  $("#plus").addEventListener("click", () => { F.people = Math.min(20, F.people + 1); draw(); });
+  document.querySelectorAll(".chips button").forEach((b) => b.addEventListener("click", () => { const n = b.dataset.n; F.pick.has(n) ? F.pick.delete(n) : F.pick.add(n); draw(); }));
+  $("#back").addEventListener("click", () => { err(""); stepPhone(); });
+  $("#save").addEventListener("click", async () => {
+    err("");
+    F.typed = $("#typed").value.trim(); F.memo = $("#memo").value.trim();
+    const names = [...F.pick, ...F.typed.split(/[,\s·/]+/).filter(Boolean)];
+    if (F.attend === null) return err("참석 / 못 가요 중 하나를 눌러 주세요.");
+    if (!names.length) return err("강아지 이름을 골라 주시거나 적어 주세요.");
+    const b = $("#save"); b.disabled = true; b.textContent = "보내는 중…";
+    try {
+      const r = await call({ action: "save", phone: F.phone, dog_names: [...new Set(names)].join(", "), attend: F.attend, people: F.people, memo: F.memo });
+      $("#body").innerHTML = `
+        <div class="done"><i>✓</i><b>${r.attend ? `참석 · ${r.people}명` : "불참"}으로 받았어요</b>
+          <span>${esc([...new Set(names)].join(", "))} · ${esc(dateLabel(EV.day))}\n${r.attend ? "그날 뵐게요!" : "다음에 함께해요!"}</span></div>
+        <button class="save ghost" id="edit">응답 고치기</button>
+        <p class="note">바뀌면 이 링크에서 같은 번호로 다시 들어와 고쳐 주세요.</p>`;
+      $("#edit").addEventListener("click", () => stepForm(true));
+    } catch (e) { err(e.message); b.disabled = false; b.textContent = again ? "고쳐서 저장" : "응답 보내기"; }
+  });
+  draw();
+}
+
+start();
+</script>
+<style>.hidden{display:none!important}</style>
+</body>
+</html>
