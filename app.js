@@ -203,7 +203,7 @@ async function addRefs(dog, files, onEach) {
   let added = 0;
   for (const f of files) {
     try {
-      const blob = await resize(f, 1600, 0.9); // DB에서 또렷하게 보이도록 크게 저장 (AI에는 잘라 낸 작은 사진이 감)
+      const blob = await resize(f, 1600, 0.85); // DB에서 또렷하게 보이도록 크게 저장 (AI에는 잘라 낸 작은 사진이 감)
       const path = `${dog.id}-${Date.now()}-${added}.jpg`;
       const up = await sb.storage.from("refs").upload(path, blob, { contentType: "image/jpeg" });
       if (up.error) throw up.error;
@@ -3235,7 +3235,7 @@ $("#sheet-groom").addEventListener("click", async (e) => {
   try {
     const { data: blob } = await sb.storage.from("photos").download(p.path || p.thumb_path);
     if (!blob) throw new Error("download");
-    const img = await resize(await rotated(blob, p.rotation || 0), 1600, 0.9);
+    const img = await resize(await rotated(blob, p.rotation || 0), 1600, 0.85);
     const path = `${dog.id}-groom-${Date.now()}.jpg`;
     const up = await sb.storage.from("refs").upload(path, img, { contentType: "image/jpeg" });
     if (up.error) throw up.error;
@@ -3855,7 +3855,7 @@ async function renderRoster() {
       </div>
       ${!showRefs(d) ? `<p class="ref-hint off">💤 휴면·숨김이라 대표 사진 ${refs.length}장을 빼 두었어요 (AI 분류에도 안 써요) <button class="btn ghost mini" data-show-off>사진 보기</button></p>` : `
       <div class="ref-strip">
-        ${refs.map((r, i) => `<span class="ref-thumb ${r.path.includes("-learn-") ? "learned" : ""}"><img src="${ref(r.path)}" alt="" data-view-ref="${i}" title="크게 보기">${r.path.includes("-learn-") ? `<i class="lb">학습</i>` : ""}${r.id ? `<b class="x" data-del-ref="${r.id}" title="이 아이가 아니면 빼기">×</b>` : ""}</span>`).join("")}
+        ${refs.map((r, i) => `<span class="ref-thumb ${r.path.includes("-learn-") ? "learned" : ""}"><img loading="lazy" src="${ref(r.path)}" alt="" data-view-ref="${i}" title="크게 보기">${r.path.includes("-learn-") ? `<i class="lb">학습</i>` : ""}${r.id ? `<b class="x" data-del-ref="${r.id}" title="이 아이가 아니면 빼기">×</b>` : ""}</span>`).join("")}
         <button class="ref-add" data-add-ref>＋<small>사진</small></button>
       </div>
       <p class="ref-hint ${refs.length >= 3 ? "ok" : ""}">대표 사진 ${refs.length}장${refs.length < 3 ? " · 여러 각도로 많이 올릴수록 정확해요" : refs.length > 10 ? " ✓ (AI는 매번 이 중 최대 10장을 골고루 골라 참고해요)" : " ✓ 더 올려도 돼요"}</p>`}

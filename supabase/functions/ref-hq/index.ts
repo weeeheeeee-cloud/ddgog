@@ -6,6 +6,7 @@
 //  action "cover":   { petId, refId } 이미 있는 사진을 첫 대표 사진으로
 //                    { petId, b64 }   알림장 사진을 새로 넣고 첫 대표 사진으로
 //                    (첫 대표 사진 = 가장 앞 순서 + 명단 카드 얼굴 사진 ref_path)
+//  action "best-face": { petId, images: base64[] (448px, 최대 16), family?: string[] } → { best: <번호 0부터> | -1 }
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { decodeBase64 } from "jsr:@std/encoding@1/base64";
@@ -17,6 +18,9 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin",
 };
+const ANTHROPIC_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
+const PICK_MODEL = Deno.env.get("IMPORT_PICK_MODEL") ?? "claude-sonnet-5-5";
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
@@ -48,6 +52,43 @@ Deno.serve(async (req) => {
         dog, kids: kids ?? [],
         refs: own.map((r, i) => ({ id: r.id, path: r.path, created_at: r.created_at, url: urls?.[i]?.signedUrl ?? null })),
       });
+    }
+
+    if (body.action === "best-face") {
+      const imgs = ((Array.isArray(body.images) ? body.images : []).filter(Boolean) as string[]).slice(0, 16);
+      if (!imgs.length) return json({ best: -1 });
+      const fam = (Array.isArray(body.family) ? body.family : []).map(String);
+      const rule = fam.length >= 2
+        ? `This name covers sibling dogs that live together (${fam.join(", ")}). A photo of one sibling alone is best; the siblings together is OK. No other dog.`
+        : "Exactly ONE dog must be visible (this dog). Reject any photo with another dog anywhere in it.";
+      const content: Record<string, unknown>[] = [{ type: "text", text: `Dog: ${dog.name}${dog.breed ? ` / breed: ${dog.breed}` : ""}\n${rule}` }];
+      imgs.forEach((data, i) => {
+        content.push({ type: "text", text: `Photo ${i + 1}:` });
+        content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } });
+      });
+      const sys = `You choose the ONE cover photo for a dog's profile at a Korean dog daycare. Staff use it to recognize the dog at a glance.
+Pick the photo where the dog's FACE is shown best: sharp (not blurry), large in the frame, from the front or three-quarter view,
+both eyes, nose and muzzle clearly visible, good light, not cut off, mouth/eyes not hidden by hands, toys or clothes hoods.
+Reply with JSON only: {"best":<photo number>} or {"best":0} if none qualifies.`;
+      let best = -1;
+      let raw = "";
+      for (let t = 0; t < 4; t++) {
+        const res = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+          body: JSON.stringify({ model: PICK_MODEL, max_tokens: 1000, system: sys, messages: [{ role: "user", content }] }),
+        });
+        if (res.status === 429 || res.status === 529 || res.status >= 500) { raw = `busy ${res.status}`; await new Promise((r) => setTimeout(r, 4000 * (t + 1))); continue; }
+        if (!res.ok) return json({ error: `Claude API ${res.status}: ${(await res.text()).slice(0, 200)}` }, 500);
+        const out = await res.json();
+        const text = (out.content ?? []).map((c: { text?: string }) => c.text ?? "").join("");
+        raw = text.slice(0, 300);
+        const m = text.match(/"best"\s*:\s*(\d+)/);
+        const n = m ? Number(m[1]) : 0;
+        best = n >= 1 && n <= imgs.length ? n - 1 : -1;
+        break;
+      }
+      return json({ best, raw });
     }
 
     if (body.action === "replace") {
