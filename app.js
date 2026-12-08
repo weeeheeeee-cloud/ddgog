@@ -2053,6 +2053,86 @@ async function renderRoll() {
   $("#roll-board").addEventListener("click", () => $("#board-file").click());
 }
 
+// 출석 검색: 이름을 치면 그 아이가 왔던 날(출석 명단에 있던 날)을 모두 보여 줌. 날짜를 누르면 그날 알림장으로 이동
+async function openAttendSearch() {
+  document.querySelector(".att-overlay")?.remove();
+  await loadDogs().catch(() => {});
+  const ov = document.createElement("div");
+  ov.className = "rc-overlay att-overlay";
+  ov.innerHTML = `<div class="rc-box att-box">
+    <div class="rc-head"><div class="grow"><b>🔎 출석 검색</b>
+      <small class="muted">이름을 치면 그 아이가 왔던 날을 모두 보여 줘요. 날짜를 누르면 그날 알림장으로 가요.</small></div>
+      <button class="btn ghost sm" data-x>닫기</button></div>
+    <div class="att-q"><input id="att-input" type="search" placeholder="아이 이름 (예: 니아)" autocomplete="off" enterkeyhint="search"></div>
+    <div class="rc-body att-body"><p class="muted small">이름을 입력해 주세요.</p></div></div>`;
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
+  $$("[data-x]", ov).forEach((b) => b.addEventListener("click", close));
+  const body = $(".att-body", ov);
+  const input = $("#att-input", ov);
+  setTimeout(() => input.focus(), 50);
+  const DOWK = ["일", "월", "화", "수", "목", "금", "토"];
+  const mdw = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}(${DOWK[new Date(d + "T00:00:00Z").getUTCDay()]})`;
+  let seq = 0;
+  const find = (q) => {
+    const k = norm(q);
+    if (!k) return [];
+    const exact = state.dogs.filter((d) => norm(d.name) === k || baseName(d.name) === k);
+    const part = state.dogs.filter((d) => !exact.includes(d) && (norm(d.name).includes(k) || baseName(d.name).includes(k)));
+    return [...exact, ...part];
+  };
+  async function showDog(dog, list) {
+    const my = ++seq;
+    const ids = [dog.id, ...(state.kids || []).filter((k) => k.parent_id === dog.id).map((k) => k.id)];
+    body.innerHTML = `<p class="muted small">불러오는 중…</p>`;
+    const rows = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from("assignments").select("day, hotel, first").in("dog_id", ids)
+        .order("day", { ascending: false }).range(from, from + 999);
+      if (error) { body.innerHTML = `<p class="muted small">불러오지 못했어요. 다시 해 주세요.</p>`; return; }
+      rows.push(...(data || []));
+      if (!data || data.length < 1000) break;
+    }
+    if (my !== seq) return;
+    const byDay = new Map();
+    for (const r of rows) { const o = byDay.get(r.day) || { day: r.day }; o.hotel ||= !!r.hotel; o.first ||= !!r.first; byDay.set(r.day, o); }
+    const days = [...byDay.values()].sort((a, b) => b.day.localeCompare(a.day));
+    const months = new Map();
+    for (const d of days) { const m = d.day.slice(0, 7); if (!months.has(m)) months.set(m, []); months.get(m).push(d); }
+    const others = list.length > 1 ? `<div class="att-pick">${list.map((d) => `<button class="chip ${d.id === dog.id ? "on" : ""}" data-dog="${d.id}">${esc(d.name)}${breedTag(d, true)}</button>`).join("")}</div>` : "";
+    const hotelN = days.filter((d) => d.hotel).length;
+    body.innerHTML = `${others}
+      <div class="att-sum"><b>${esc(dog.name)}</b>${breedTag(dog, true)} · 총 <b>${days.length}일</b> 왔어요${hotelN ? ` <small class="muted">(호텔링 H ${hotelN}일)</small>` : ""}
+        ${days.length ? `<small class="muted">처음 ${mdw(days[days.length - 1].day)} · 최근 ${mdw(days[0].day)}</small>` : ""}</div>
+      ${days.length ? [...months].map(([m, ds]) => `<div class="att-month"><h4>${m.slice(0, 4)}년 ${+m.slice(5)}월 <small class="muted">${ds.length}일</small></h4>
+        <div class="att-days">${ds.map((d) => `<button class="att-day ${d.day === state.day ? "cur" : ""}" data-day="${d.day}">${d.hotel ? `<b class="tag-h">H</b>` : ""}${mdw(d.day)}</button>`).join("")}</div></div>`).join("")
+        : `<p class="muted small">출석 명단에 이 아이가 들어간 날이 아직 없어요.</p>`}`;
+    $$("[data-dog]", body).forEach((b) => b.addEventListener("click", () => showDog(dogById(b.dataset.dog), list)));
+    $$("[data-day]", body).forEach((b) => b.addEventListener("click", async () => {
+      close();
+      state.tab = "photos"; state.sel = null; renderSelBar();
+      await setDay(b.dataset.day);
+    }));
+  }
+  function search() {
+    const q = input.value.trim();
+    const list = find(q);
+    seq++;
+    if (!q) { body.innerHTML = `<p class="muted small">이름을 입력해 주세요.</p>`; return; }
+    if (!list.length) { body.innerHTML = `<p class="muted small">'${esc(q)}'(이)라는 아이가 명단에 없어요.</p>`; return; }
+    const exact = list.filter((d) => norm(d.name) === norm(q) || baseName(d.name) === norm(q));
+    if (list.length === 1 || exact.length === 1) return showDog(exact[0] || list[0], list);
+    body.innerHTML = `<p class="small">어느 아이인지 골라 주세요.</p>
+      <div class="att-pick">${list.slice(0, 40).map((d) => `<button class="chip" data-dog="${d.id}">${esc(d.name)}${breedTag(d, true)}</button>`).join("")}</div>`;
+    $$("[data-dog]", body).forEach((b) => b.addEventListener("click", () => showDog(dogById(b.dataset.dog), list)));
+  }
+  let t = null;
+  input.addEventListener("input", () => { clearTimeout(t); t = setTimeout(search, 250); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(t); search(); } });
+}
+$("#roll-hist")?.addEventListener("click", openAttendSearch);
+
 // 오늘 올라온 사진에서 대표 사진 고르기: 고른 사진은 대표 사진이 되고, 그 사진도 이 아이로 분류
 async function openRefPicker(dog) {
   if (!dog) return;

@@ -1529,3 +1529,21 @@ input, select, textarea { max-width: 100%; min-width: 0; }
 #groups .grid,#groups img[data-photo]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
 body.sel-dragging{user-select:none;-webkit-user-select:none}
 #groups img[data-photo]{touch-action:pan-y}
+
+/* 출석 검색 */
+.roll-tools { display: inline-flex; align-items: center; gap: 8px; }
+.att-box { width: min(640px, 100%); }
+.att-q { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.att-q input { width: 100%; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.att-body { padding: 12px 16px 18px; overflow-y: auto; }
+.att-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.att-pick .chip.on { background: #003B89; color: #fff; border-color: #003B89; }
+.att-pick .chip.on .breed { color: #dbe6ff; }
+.att-sum { margin-bottom: 10px; line-height: 1.6; }
+.att-sum small { display: block; }
+.att-month { margin-top: 12px; }
+.att-month h4 { margin: 0 0 6px; font-size: 14px; }
+.att-days { display: flex; flex-wrap: wrap; gap: 6px; }
+.att-day { display: inline-flex; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
+.att-day:hover { border-color: #003B89; }
+.att-day.cur { background: #FCCC00; border-color: #e0b500; font-weight: 700; }
