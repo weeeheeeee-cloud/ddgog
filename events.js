@@ -71,7 +71,9 @@ function draw() {
   const ev = es.events.find((e) => e.id === es.cur);
   const yes = es.rsvps.filter((r) => r.attend), no = es.rsvps.filter((r) => !r.attend);
   const people = yes.reduce((a, r) => a + (r.people || 0), 0);
-  const rows = [...yes.sort((a, b) => a.dog_names.localeCompare(b.dog_names, "ko")), ...no.sort((a, b) => a.dog_names.localeCompare(b.dog_names, "ko"))];
+  // 참석을 누른(응답한) 시간 순서, 최근 것이 맨 위. 참석이 위, 불참은 그 아래
+  const recent = (a, b) => (b.updated_at || "").localeCompare(a.updated_at || "");
+  const rows = [...yes.sort(recent), ...no.sort(recent)];
   const closed = ev && (!ev.open || ev.day < today);
 
   root.innerHTML = `
