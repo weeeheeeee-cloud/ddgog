@@ -68,6 +68,8 @@ const timeOpts = (v) => {
   const label = (t) => { const h = +t.slice(0, 2); return `${h < 12 ? "오전" : "오후"} ${h % 12 || 12}시${t.endsWith("30") ? " 30분" : t.endsWith("00") ? "" : ` ${+t.slice(3)}분`}`; };
   return `<option value="">시간 미정</option>${list.map((t) => `<option value="${t}" ${t === cur ? "selected" : ""}>${label(t)}</option>`).join("")}`;
 };
+// 결제한 날: 선결제는 직원이 적은 결제일(없으면 입실일), 후결제는 퇴실일. 취소는 없음
+const paidOn = (b) => (b.status === "cancelled" ? null : b.prepaid ? (b.manual?.paid_on || b.check_in) : b.check_out);
 const dueSum = (list) => list.filter((b) => !b.prepaid).reduce((a, b) => a + Number(b.total || 0), 0);
 const kindTag = (k) => `<b class="hk ${k === "K" ? "k" : "h"}">${k === "K" ? "K" : "H"}</b>`;
 function toast(m, ms) { C?.toast?.(m, ms); }
@@ -761,6 +763,25 @@ function drawCalendar() {
         ${dayPanel(hs.sel)}`;
     })()}
     ${(() => {
+      // 이번 달 결제: 선결제·후결제 모두 결제한 날짜 기준
+      const pays = hs.bookings.filter((b) => (paidOn(b) || "").slice(0, 7) === hs.month)
+        .sort((a, b) => paidOn(a).localeCompare(paidOn(b)) || a.label.localeCompare(b.label, "ko"));
+      const done = pays.filter((b) => paidOn(b) <= t), plan = pays.filter((b) => paidOn(b) > t);
+      const sumOf = (l) => l.reduce((a, b) => a + Number(b.total || 0), 0);
+      const byDay = [...new Set(pays.map(paidOn))];
+      return `<details class="ho-pay" ${hs.payOpen ? "open" : ""}><summary>
+          <span class="ho-pay-t">💳 ${m}월 결제</span>
+          <span class="ho-pay-n"><small>결제 완료</small><b>${won(sumOf(done))}</b> <small class="muted">${done.length}건</small></span>
+          ${plan.length ? `<span class="ho-pay-n plan"><small>받을 예정</small><b>${won(sumOf(plan))}</b> <small class="muted">${plan.length}건</small></span>` : ""}
+          <span class="ho-pay-n all"><small>${m}월 합계</small><b>${won(sumOf(pays))}</b></span></summary>
+        <p class="small muted">선결제는 결제한 날, 후결제는 퇴실하는 날 기준이에요. 취소된 예약은 빠져요.</p>
+        ${byDay.length ? byDay.map((d) => { const l = pays.filter((b) => paidOn(b) === d); return `<div class="ho-pay-day ${d > t ? "plan" : ""}">
+          <div class="ho-pay-dh"><b>${md(d)}</b>${d > t ? ` <small>예정</small>` : ""}<span class="grow"></span><b>${won(sumOf(l))}</b></div>
+          ${l.map((b) => `<button class="ho-pay-row" data-bk="${b.id}">${kindTag(b.kind)}<span class="grow">${esc(labelShow(b))} <small class="muted">${md(b.check_in)} → ${md(b.check_out)}</small></span>${b.prepaid ? `<em class="ho-paid">선결제</em>` : `<small class="muted">퇴실 결제</small>`}<span class="ho-money">${won(b.total)}</span></button>`).join("")}</div>`; }).join("")
+          : `<p class="muted small">이번 달 결제가 없어요.</p>`}
+      </details>`;
+    })()}
+    ${(() => {
       const end = addDays(days[weeks * 7 - 1], 0);
       const list = hs.bookings.filter((b) => b.check_in.slice(0, 7) <= hs.month && b.check_out.slice(0, 7) >= hs.month)
         .sort((a, b) => a.check_in.localeCompare(b.check_in) || a.label.localeCompare(b.label, "ko"));
@@ -780,6 +801,7 @@ function drawCalendar() {
     else { const d = new Date(Date.UTC(y, m - 1 + k, 1)); hs.month = d.toISOString().slice(0, 7); }
     hs.highlight = null; hs.sel = null; drawCalendar();
   }));
+  $(".ho-pay", main)?.addEventListener("toggle", (e) => { hs.payOpen = e.target.open; });
   $$("[data-st]", main).forEach((b) => b.addEventListener("click", () => openStatList(b.dataset.st, st[b.dataset.st])));
   $$("[data-bk]", main).forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openBooking(hs.bookings.find((x) => x.id === b.dataset.bk)); }));
   // 숫자(▸입실 ◂퇴실 🏨투숙)를 누르면 그 아이들 이름을 바로 띄움
@@ -861,7 +883,9 @@ function openBooking(bk, preset = {}) {
       <label class="ho-line q-hide">메모<textarea id="bk-notes" rows="2">${esc(b.notes || "")}</textarea></label>
       <h3>요금 내역</h3>
       <div id="bk-fee" class="ho-fee"></div>
-      <label class="ho-prepaid"><input type="checkbox" id="bk-prepaid" ${b.prepaid ? "checked" : ""}> 💳 선결제 완료</label>
+      <div class="ho-prepay-row"><label class="ho-prepaid"><input type="checkbox" id="bk-prepaid" ${b.prepaid ? "checked" : ""}> 💳 선결제 완료</label>
+        <label class="ho-paidon ${b.prepaid ? "" : "hidden"}">결제일 <input type="date" id="bk-paidon" value="${b.manual.paid_on || (bk?.prepaid ? bk.check_in : today())}"></label></div>
+      <p class="small muted ho-paynote">선결제가 아니면 퇴실하는 날 결제한 것으로 월 결제 합계에 들어가요.</p>
     </div>
     <div class="rc-foot">
       ${bk ? `<button class="btn ghost sm danger" id="bk-del">삭제</button>${b.status !== "cancelled" ? `<button class="btn ghost sm" id="bk-cancel">예약 취소</button>` : ""}` : ""}
@@ -954,7 +978,9 @@ function openBooking(bk, preset = {}) {
     b.in_time = $("#bk-intime", ov).value; b.out_time = $("#bk-outtime", ov).value;
     b.status = $("#bk-status", ov).value; b.notes = $("#bk-notes", ov).value.trim();
     b.prepaid = $("#bk-prepaid", ov).checked;
+    if (b.prepaid) b.manual.paid_on = $("#bk-paidon", ov).value || today(); else delete b.manual.paid_on;
   };
+  $("#bk-prepaid", ov).addEventListener("change", (e) => $(".ho-paidon", ov).classList.toggle("hidden", !e.target.checked));
   const fee = () => calcFee(b);
   // 목욕·미용 금액은 몸무게마다 달라서 직접 적음 → 참고용으로 몸무게 보여 줌
   const weights = () => petsOf(b.customer_id).filter((p) => p.weight).map((p) => `${p.name} ${p.weight}kg`).join(", ");
