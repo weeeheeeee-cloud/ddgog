@@ -285,13 +285,82 @@ function drawModeRows(box, pick, mode) {
 const kindBtns = (k) => [["regular", "정기"], ["occasional", "가끔 (1회성)"]].map(([v, l]) => `<button type="button" data-kind="${v}" class="${k === v ? "on" : ""}">${l}</button>`).join("");
 const bindKind = (ov) => $$("[data-kind]", ov).forEach((b) => b.addEventListener("click", () => { $$("[data-kind]", ov).forEach((x) => x.classList.toggle("on", x === b)); }));
 
+/* ================= 명단에서 불러오기 (유치원 명단 · 호텔링 고객) ================= */
+// 고르면 onPick({ name, owner_name, phone, address, kind, src }) 로 넘김. 이미 픽드랍에 있는 아이는 표시만 하고 누르면 그 아이 창을 엶
+async function rosterList() {
+  const [{ data: mem }, { data: cus }, { data: pets }] = await Promise.all([
+    C.sb.from("kinder_members").select("id, name, breed, owner_name, phone, address, active, dormant").order("name"),
+    C.sb.from("hotel_customers").select("id, kind, owner_name, phone, address"),
+    C.sb.from("hotel_pets").select("id, customer_id, name, breed, sort").order("sort"),
+  ]);
+  const out = [];
+  for (const m of mem || []) {
+    if (!m.active || m.dormant) continue; // 휴면·그만 다님은 픽드랍에서 뺌
+    out.push({ src: "K", name: m.name, breed: m.breed, owner_name: m.owner_name, phone: m.phone, address: m.address, kind: "regular" });
+  }
+  const byCus = new Map();
+  for (const p of pets || []) { if (!byCus.has(p.customer_id)) byCus.set(p.customer_id, []); byCus.get(p.customer_id).push(p); }
+  for (const c of cus || []) {
+    const ps_ = (byCus.get(c.id) || []).filter((p) => String(p.name || "").trim());
+    if (!ps_.length) continue;
+    const base = { src: "H", owner_name: c.owner_name, phone: c.phone, address: c.address, kind: "occasional" };
+    if (ps_.length > 1) out.push({ ...base, name: ps_.map((p) => p.name.trim()).join("/"), breed: "다견" }); // 같이 오는 형제견
+    for (const p of ps_) out.push({ ...base, name: p.name.trim(), breed: p.breed });
+  }
+  return out;
+}
+// 이미 픽드랍에 있는 아이 (전화번호가 같고 이름이 맞거나, 전화번호가 없으면 이름이 같음)
+function existingPd(r) {
+  const k = nkey(r.name), ph = pnum(r.phone);
+  return ps.dogs.find((d) => {
+    const n = nkey(d.name);
+    if (!(n === k || n.startsWith(k) || k.startsWith(n))) return false;
+    const dp = pnum(d.phone);
+    return ph && dp ? ph === dp : n === k;
+  });
+}
+async function openRoster(onPick) {
+  const { ov, close } = modal(`
+    <div class="rc-head"><div class="grow"><b>📋 명단에서 불러오기</b><small class="muted">유치원 명단·호텔링 고객에서 골라요 · 보호자·전화·주소가 같이 들어가요</small></div>
+      <button class="btn ghost sm" data-close>닫기</button></div>
+    <div class="rc-body">
+      <div class="pk-seg pk-rsrc"><button type="button" data-src="" class="on">전체</button><button type="button" data-src="K">유치원</button><button type="button" data-src="H">호텔링</button></div>
+      <input class="pk-search" type="search" placeholder="이름·보호자·전화번호로 찾기">
+      <div class="pk-roster"><p class="muted small">불러오는 중…</p></div>
+    </div>`, "wide");
+  let list = [];
+  try { list = await rosterList(); } catch { /* 아래에서 없음 표시 */ }
+  let src = "";
+  const draw_ = () => {
+    const q = ($(".pk-search", ov).value || "").toLowerCase().replace(/[\s-]+/g, "");
+    const rows = list.filter((r) => (!src || r.src === src) && (!q || [r.name, r.breed, r.owner_name, pnum(r.phone)].join("").toLowerCase().replace(/[\s-]+/g, "").includes(q)))
+      .sort((a, b) => a.name.localeCompare(b.name, "ko") || a.src.localeCompare(b.src));
+    $(".pk-roster", ov).innerHTML = rows.length ? rows.slice(0, 200).map((r) => {
+      const ex = existingPd(r);
+      return `<div class="pk-mrow ${ex ? "sent" : ""}"><span class="grow"><b><em class="pk-src ${r.src}">${r.src === "K" ? "유치원" : "호텔링"}</em> ${esc(r.name)}</b>${r.breed ? ` <small class="muted" style="display:inline">${esc(r.breed)}</small>` : ""}
+        <small class="muted">${esc([r.owner_name, r.phone, r.address].filter(Boolean).join(" · ")) || "보호자 정보 없음"}</small></span>
+        ${ex ? `<button class="btn ghost mini" data-open="${ex.id}">이미 있음 · 열기</button>` : `<button class="btn primary mini" data-i="${list.indexOf(r)}">불러오기</button>`}</div>`;
+    }).join("") : `<p class="muted small">${list.length ? "찾는 아이가 없어요." : "명단을 불러오지 못했어요."}</p>`;
+    $$("[data-i]", ov).forEach((b) => b.addEventListener("click", () => { close(); onPick(list[+b.dataset.i]); }));
+    $$("[data-open]", ov).forEach((b) => b.addEventListener("click", () => { close(); openDog(b.dataset.open); }));
+  };
+  $$(".pk-rsrc [data-src]", ov).forEach((b) => b.addEventListener("click", () => { src = b.dataset.src; $$(".pk-rsrc [data-src]", ov).forEach((x) => x.classList.toggle("on", x === b)); draw_(); }));
+  $(".pk-search", ov).addEventListener("input", draw_);
+  $(".pk-search", ov).focus();
+  draw_();
+}
+const setKind = (ov, k) => $$("#pk-kind [data-kind]", ov).forEach((x) => x.classList.toggle("on", x.dataset.kind === k));
+
 /* ================= 아이 바로 추가 (이름·요일만, 정보는 나중에) ================= */
-function openQuick() {
+function openQuick(pre = null) {
+  let picked = pre;
   const { ov, close } = modal(`
     <div class="rc-head"><div class="grow"><b>+ 아이 바로 추가</b><small class="muted">${md(ps.week)} ~ ${md(addDays(ps.week, 6))} · 이름과 요일만 넣고 나머지 정보는 나중에 채워도 돼요</small></div>
       <button class="btn ghost sm" data-close>닫기</button></div>
     <div class="rc-body">
+      <button type="button" class="btn ghost sm pk-from" data-roster>📋 유치원·호텔링 명단에서 불러오기</button>
       <label class="pk-f"><span>이름 *</span><input id="pk-q-name" placeholder="예) 콩이  /  같은 이름이 있으면 견종도: 콩이 푸들"></label>
+      <p class="small pk-q-picked" hidden></p>
       <p class="small pk-q-dup" hidden></p>
       <div class="pk-f"><span>구분</span><div class="pk-seg" id="pk-kind">${kindBtns("occasional")}</div></div>
       <div class="pk-f"><span>이번 주 요일</span><div class="pk-pick" id="pk-q-days">${[1, 2, 3, 4, 5, 6, 7].map((d) => `<button type="button" data-p="${d}">${DOW[d]}</button>`).join("")}</div></div>
@@ -300,9 +369,17 @@ function openQuick() {
     <div class="rc-foot"><span class="grow"></span><button class="btn primary sm" data-save>추가</button></div>`);
   bindKind(ov);
   $$("[data-p]", ov).forEach((b) => b.addEventListener("click", () => b.classList.toggle("on")));
-  const nameIn = $("#pk-q-name", ov), dup = $(".pk-q-dup", ov);
+  const nameIn = $("#pk-q-name", ov), dup = $(".pk-q-dup", ov), pk = $(".pk-q-picked", ov);
+  const showPicked = () => {
+    pk.hidden = !picked;
+    if (picked) pk.innerHTML = `<em class="pk-src ${picked.src}">${picked.src === "K" ? "유치원" : "호텔링"} 명단</em> ${esc([picked.owner_name, picked.phone, picked.address].filter(Boolean).join(" · ") || "보호자 정보 없음")}`;
+  };
+  if (picked) { nameIn.value = picked.name; setKind(ov, picked.kind); }
+  showPicked();
+  $("[data-roster]", ov).addEventListener("click", () => openRoster((r) => { picked = r; nameIn.value = r.name; setKind(ov, r.kind); showPicked(); nameIn.dispatchEvent(new Event("input")); }));
   nameIn.focus();
   nameIn.addEventListener("input", () => {
+    if (picked && nkey(nameIn.value) !== nkey(picked.name) && !nkey(picked.name).startsWith(nkey(nameIn.value))) { picked = null; showPicked(); }
     const k = nkey(nameIn.value);
     const same = k ? ps.dogs.filter((d) => nkey(d.name) === k || nkey(d.name).startsWith(k)) : [];
     dup.hidden = !same.length;
@@ -318,14 +395,15 @@ function openQuick() {
     const days = $$("#pk-q-days .on", ov).map((b) => +b.dataset.p);
     e.target.disabled = true;
     const kind = $("#pk-kind .on", ov)?.dataset.kind || "occasional";
-    const { data: dog, error } = await C.sb.from("pd_dogs").insert({ name, kind }).select().single();
+    const info = picked ? { owner_name: picked.owner_name || null, phone: picked.phone || null, address: picked.address || null } : {};
+    const { data: dog, error } = await C.sb.from("pd_dogs").insert({ name, kind, ...info }).select().single();
     if (error) { toast("추가하지 못했어요"); e.target.disabled = false; return; }
     if (days.length) {
       const { data, error: e2 } = await C.sb.functions.invoke("pd", { body: { action: "save", dog_id: dog.id, week_start: ps.week, days, memo: $("#pk-q-memo", ov).value } });
       if (e2 || data?.error) toast("아이는 추가했는데 요일을 저장하지 못했어요");
     }
     close();
-    toast(`${name} 추가했어요 · 보호자 정보는 아이 관리 → 수정에서 채워 주세요`, 4000);
+    toast(picked ? `${name} 추가했어요 · 명단의 보호자 정보도 넣었어요` : `${name} 추가했어요 · 보호자 정보는 아이 관리 → 수정에서 채워 주세요`, 4000);
     await load(); draw();
   });
 }
@@ -542,6 +620,7 @@ function openDogForm(dog) {
   const { ov, close } = modal(`
     <div class="rc-head"><b class="grow">${dog ? "아이 정보 수정" : "픽드랍 아이 추가"}</b><button class="btn ghost sm" data-close>닫기</button></div>
     <div class="rc-body">
+      ${dog ? "" : `<button type="button" class="btn ghost sm pk-from" data-roster>📋 유치원·호텔링 명단에서 불러오기</button>`}
       ${f("name", "이름 *", "예) 콩이  /  다견은 비비/모모")}
       <div class="pk-f"><span>구분</span><div class="pk-seg" id="pk-kind">${kindBtns(dog?.kind || "regular")}</div></div>
       ${f("owner_name", "보호자")}
@@ -558,6 +637,11 @@ function openDogForm(dog) {
     </div>`);
   $$("[data-fx]", ov).forEach((b) => b.addEventListener("click", () => b.classList.toggle("on")));
   bindKind(ov);
+  $("[data-roster]", ov)?.addEventListener("click", () => openRoster((r) => {
+    for (const k of ["name", "owner_name", "phone", "address"]) { const i = $(`[data-f="${k}"]`, ov); if (i && r[k]) i.value = r[k]; }
+    setKind(ov, r.kind);
+    toast(`${r.name} 정보를 넣었어요 · 확인하고 저장하세요`);
+  }));
   $("[data-save]", ov).addEventListener("click", async () => {
     const row = {};
     row.kind = $("#pk-kind .on", ov)?.dataset.kind || "regular";

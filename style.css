@@ -930,6 +930,13 @@ button.ho-tr:hover { background:#faf8f3; }
 .pk-mrow .btn.mini { flex: none; }
 .pk-mrow.sent b { color: var(--ok); }
 .pk-mrow.sent { opacity: .7; }
+.pk-from { width: 100%; margin-bottom: 12px; }
+.pk-rsrc { margin-bottom: 8px; }
+.pk-roster { max-height: 60vh; overflow-y: auto; }
+.pk-src { font-style: normal; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; margin-right: 2px; vertical-align: 1px; }
+.pk-src.K { background: #e8eefb; color: #003B89; }
+.pk-src.H { background: #fff4cc; color: #7a5b00; }
+.pk-q-picked { margin: -4px 0 10px; }
 
 /* 픽드랍: 한 주 명단 (엑셀처럼 요일별 세로 칸) */
 .pk-head .pk-week { margin-bottom: 0; }
