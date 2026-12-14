@@ -133,6 +133,52 @@ export function settle(calc, manual = {}, extra_cost = 0, discount = 0) {
   return { ...items, auto_total: sum, total: manual.total != null ? Number(manual.total) : sum };
 }
 
+/* ================= 보호자 이용 금액 안내 메시지 ================= */
+// 예약 하나로 카톡에 붙여 넣을 안내 글을 만듦 (추가 요금·미용 등은 있을 때만 줄이 생김)
+const BANK = { name: "KB국민은행", no: "680401-00-193392", holder: "댕겨올개" };
+export function hotelMsg(b) {
+  const calc = calcFee(b);
+  const s = settle(calc, b.manual || {}, b.extra_cost, b.discount);
+  const name = String(b.label || "").split(/[\/／]/).map((x) => baseName(x)).filter(Boolean).join("·") || "아이";
+  const n = calc.nights;
+  const det = (t) => String(t || "").replace(/\s*\(([^)]+)\)/g, " · $1");
+  const L = [`${name} 보호자님, 호텔링 이용 금액 안내입니다. 🐾`, ""];
+  L.push(`▪ 이용 기간: ${md(b.check_in)} ~ ${md(b.check_out)}`);
+  L.push(`▪ 숙박: ${n ? `${n}박 ${n + 1}일` : "당일 이용"}${calc.dogs > 1 ? ` · ${calc.dogs}마리` : ""}`);
+  L.push("");
+  L.push(`▪ 호텔링 요금: ${won(s.base)}${b.manual?.base == null && calc.base_detail ? ` (${det(calc.base_detail)})` : ""}`);
+  if (s.extra) L.push(`▪ 다견 추가 요금: ${won(s.extra)}${b.manual?.extra == null && calc.extra_detail ? ` (${calc.extra_detail})` : ""}`);
+  if (s.pickup) L.push(`▪ 픽업: ${won(s.pickup)}`);
+  if (s.drop) L.push(`▪ 드랍: ${won(s.drop)}`);
+  for (const x of calc.svc) {
+    const [, , nm] = SVC.find(([k]) => k === x.key);
+    L.push(`▪ ${nm}${x.key === "daycare" && x.hours ? ` ${x.hours}시간` : ""}: ${x.set ? won(x.amount) : "금액 확인 중"}`);
+  }
+  if (Number(b.extra_cost)) L.push(`▪ 기타 추가 비용: ${won(b.extra_cost)}`);
+  if (Number(b.discount)) L.push(`▪ 할인: −${won(b.discount)}`);
+  L.push("", `💰 총 이용 금액: ${won(s.total)}`);
+  if (b.prepaid) {
+    L.push("(선결제로 결제 완료되었습니다 😊)");
+  } else {
+    L.push("", "[댕겨올개 입금 계좌 안내]", `* 은행명: ${BANK.name}`, `* 계좌번호: ${BANK.no}`, `* 예금주: ${BANK.holder}`, "",
+      `입금하실 때 입금자명은 아이 이름(${name})으로 부탁드립니다.`, "카드 결제도 가능합니다.");
+  }
+  L.push("", `댕겨올개를 믿고 맡겨 주셔서 진심으로 감사드립니다. 🐶💛`, `함께한 시간 정말 즐거웠어요. 다음에 또 만나요!`);
+  return L.join("\n");
+}
+function openMsg(text) {
+  const { ov } = modal(`
+    <div class="rc-head"><div class="grow"><b>💬 이용 금액 안내 메시지</b><small class="muted">고칠 곳이 있으면 고친 뒤 복사해요</small></div>
+      <button class="btn ghost sm" data-close>닫기</button></div>
+    <div class="rc-body"><textarea id="msg-t" rows="18" style="width:100%;font:inherit;line-height:1.55;padding:10px;border-radius:12px">${esc(text)}</textarea></div>
+    <div class="rc-foot"><button class="btn ghost sm" data-close>닫기</button><button class="btn primary sm" id="msg-copy">📋 복사하기</button></div>`);
+  $("#msg-copy", ov).addEventListener("click", async () => {
+    const t = $("#msg-t", ov).value;
+    try { await navigator.clipboard.writeText(t); toast("복사했어요. 카톡에 붙여 넣으세요"); }
+    catch { $("#msg-t", ov).select(); toast("길게 눌러 복사해 주세요"); }
+  });
+}
+
 /* ================= 데이터 ================= */
 async function load() {
   const [c, p, b] = await Promise.all([
@@ -890,6 +936,7 @@ function openBooking(bk, preset = {}) {
     <div class="rc-foot">
       ${bk ? `<button class="btn ghost sm danger" id="bk-del">삭제</button>${b.status !== "cancelled" ? `<button class="btn ghost sm" id="bk-cancel">예약 취소</button>` : ""}` : ""}
       <span class="grow"></span>
+      <button class="btn ghost sm" id="bk-msg">💬 안내 메시지</button>
       <button class="btn ghost sm" data-close>닫기</button><button class="btn primary sm" id="bk-save">저장</button></div>`, "wide");
 
   // 명단에 없는 아이 바로 등록: 이름(동명이면 견종)만 적고 예약 → 보호자·상담지는 나중에 고객 관리에서 채움
@@ -1047,6 +1094,14 @@ function openBooking(bk, preset = {}) {
     drawFee();
   }));
   drawKind(); drawCust(); drawSvc(); drawFee();
+
+  // 지금 화면에 적힌 내용(저장 전이어도)으로 보호자 안내 메시지 만들기
+  $("#bk-msg", ov).addEventListener("click", () => {
+    read();
+    if (!b.label) { toast("강아지 이름을 먼저 적어 주세요"); return; }
+    if (!b.check_in || !b.check_out || b.check_out < b.check_in) { toast("입실·퇴실 날짜를 확인해 주세요"); return; }
+    openMsg(hotelMsg(b));
+  });
 
   $("#bk-save", ov).addEventListener("click", async () => {
     read();
