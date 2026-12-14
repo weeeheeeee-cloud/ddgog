@@ -1750,7 +1750,7 @@ function similarDogs(n, excludeId = null) {
 }
 // 명단에 전혀 없는 이름 (비슷한 이름도 없음) → 처음 오는 아이인지 물어봄 (N을 켜거나 명단 아이를 고르면 끝)
 const plainNew = (n, d) => { const m = matchDog(n, d); return !m.dog && !m.choices && !m.similar && !m.hotelAsk && !m.isNew; };
-const unresolved = (n, d) => { if ((d.unsure || []).includes(n)) return true; const m = matchDog(n, d); return !!(m.choices || m.similar || m.hotelAsk) || plainNew(n, d); };
+const unresolved = (n, d) => { if ((d.unsure || []).includes(n)) return true; const m = matchDog(n, d); return !!(m.choices || m.similar || m.hotelAsk) || plainNew(n, d) || dupLinked(d, n); };
 // 명단 이름 바꾸기: H·K·D 표시와 고른 아이도 새 이름으로 옮김
 function renameDraft(d, i, v) {
   const old = d.names[i];
@@ -1779,6 +1779,7 @@ async function renderRoll() {
   // ① 보드에서 읽은 명단 확인·수정
   if (state.draft) {
     const d = state.draft;
+    fixDupGuess(d);
     count.textContent = d.boardCount ? `보드 ${d.boardCount}마리 · 읽은 이름 ${d.names.length}개` : `${d.names.length}마리 읽음`;
     const countGap = d.boardCount && d.boardCount !== d.names.length && !d.countOk;
     const unsureList = d.names.map((n, i) => ({ n, i })).filter(({ n }) => (d.unsure || []).includes(n));
@@ -1981,13 +1982,22 @@ async function renderRoll() {
       // 같은 이름 아이를 여러 마리 골라 두었으면 각각 오늘 명단에 넣기
       const pend = d.names.filter((n) => multiSel(d, n).length > 1);
       if (pend.length) { pend.forEach((n) => applyMulti(d, n)); renderRoll(); return; }
+      fixDupGuess(d);
       // 아직 고르지 않은 이름이 있으면 그 질문으로 데려가기
       const u = d.names.findIndex((n) => unresolved(n, d));
       if (u < 0) return confirmRoll();
       const n = d.names[u], m = matchDog(n, d);
       const isU = (d.unsure || []).includes(n);
+      const dupL = !isU && !plainNew(n, d) && !m.similar && !m.choices && !m.hotelAsk && dupLinked(d, n);
       const target = isU ? $(`[data-uedit="${u}"]`, body) : plainNew(n, d) ? $(`[data-newok="${u}"]`, body)
-        : m.similar || m.choices ? $(`.same-name [data-same="${u}"]`, body) || $(`[data-pick="${u}"]`, body) : $(`[data-hpick="${u}"]`, body);
+        : m.similar || m.choices || dupL ? $(`.same-name [data-same="${u}"]`, body) || $(`[data-pick="${u}"]`, body) || $(`[data-hpick="${u}"]`, body) : $(`[data-hpick="${u}"]`, body);
+      if (dupL) {
+        const el = target?.closest(".same-row") || target || body;
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+        toast(`'${n}'이(가) 다른 줄과 같은 아이로 골라져 있어요. 같은 이름의 다른 아이를 골라 주세요`, 5000);
+        return;
+      }
       const el = target?.closest(".same-row") || target || body;
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
@@ -2354,6 +2364,41 @@ const tellApart = (c, asked) => {
   if (!c.dd_pet_id) bits.push("다이얼독 없음");
   return bits.join(" · ");
 };
+// 명단의 다른 줄들이 이미 연결된 아이 (같은 이름이 보드에 두 줄 있을 때 같은 아이로 겹치지 않게)
+function takenByOthers(d, n) {
+  const used = new Set();
+  d.names.forEach((m) => {
+    if (norm(m) === norm(n)) return;
+    const r = matchDog(m, d);
+    if (r.dog) used.add(r.dog.id);
+    multiSel(d, m).forEach((id) => used.add(id));
+  });
+  return used;
+}
+// 같은 이름 두 줄이 같은 아이로 겹친 줄 (보드에 쿠키가 두 번 → 둘 다 잭러셀 쿠키면 포메 쿠키가 빠짐)
+function dupLinked(d, n) {
+  const r = matchDog(n, d);
+  if (!r.dog || familyOf(n).length < 2) return false;
+  const i = d.names.findIndex((x) => norm(x) === norm(n));
+  return d.names.some((m, j) => j < i && norm(m) !== norm(n) && matchDog(m, d).dog?.id === r.dog.id);
+}
+// 겹친 줄이 '자동으로 골라 둔' 줄이고 남은 같은 이름 아이가 하나면 그 아이로 바로 바꿈
+function fixDupGuess(d) {
+  for (let pass = 0; pass < 2; pass++) for (const n of d.names) {
+    const k = norm(n), r = matchDog(n, d);
+    if (!r.dog || familyOf(n).length < 2) continue;
+    const others = d.names.filter((m) => norm(m) !== k && matchDog(m, d).dog?.id === r.dog.id);
+    if (!others.length) continue;
+    // 자동으로 고른 줄을 바꿈 (둘 다 자동이면 나중 줄을 바꿈)
+    const target = d.guessed?.has(k) || !d.pick?.[k] ? n : others.find((m) => d.guessed?.has(norm(m)) || !d.pick?.[norm(m)]);
+    if (!target) continue;
+    const used = takenByOthers(d, target);
+    const left = familyOf(target).filter((x) => !used.has(x.id) && x.active !== false);
+    const ddLeft = left.filter((x) => x.dd_pet_id);
+    const pickOne = ddLeft.length === 1 ? ddLeft[0] : left.length === 1 ? left[0] : null;
+    if (pickOne) { d.pick = { ...(d.pick || {}), [norm(target)]: pickOne.id }; (d.guessed ||= new Set()).add(norm(target)); }
+  }
+}
 // 이름이 같은 아이가 여럿이면: 묻지 않고 최근 자주 온 아이를 골라 둠 (명단 화면에서 고칠 수 있음)
 async function suggestPicks(d) {
   const amb = d.names.map((n) => [n, matchDog(n, d, false).choices]).filter(([, c]) => c);
@@ -2365,8 +2410,13 @@ async function suggestPicks(d) {
   (data || []).forEach((a) => score.set(a.dog_id, (score.get(a.dog_id) || 0) + 1));
   d.pick = d.pick || {};
   d.guessed = new Set();
-  for (const [n, c] of amb) {
+  for (const [n, c0] of amb) {
     if (d.pick[norm(n)]) continue;
+    // 보드에 같은 이름이 두 줄(쿠키 K + 쿠키 H)이면 다른 줄이 이미 맡은 아이는 빼고 고름
+    const used = takenByOthers(d, n);
+    const c = c0.filter((x) => !used.has(x.id));
+    if (!c.length) continue;
+    if (c.length === 1 && c0.length > 1) { d.pick[norm(n)] = c[0].id; d.guessed.add(norm(n)); continue; }
     // 창을 띄우지 않고, 최근 더 자주 온 아이를 골라 둠. 명단 화면(사진과 함께)에서 바로 고칠 수 있어요
     const list = [...c].sort((a, b) => (score.get(b.id) || 0) - (score.get(a.id) || 0));
     const top = score.get(list[0].id) || 0, second = score.get(list[1]?.id) || 0;
