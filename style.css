@@ -1579,3 +1579,7 @@ body.sel-dragging{user-select:none;-webkit-user-select:none}
 .ho-paynote { margin:6px 0 0; }
 
 .pk-new { font-size: 11px; font-weight: 700; color: #fff; background: #003B89; border-radius: 6px; padding: 0 5px; margin-left: 2px; }
+
+.pk-fxrow { flex-wrap: wrap; }
+.pk-pick-sm { min-width: 280px; gap: 4px; }
+.pk-pick-sm button { padding: 7px 0; border-radius: 10px; font-size: 13px; }

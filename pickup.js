@@ -130,7 +130,7 @@ function draw() {
       <span id="pk-push"></span>
       <span class="grow"></span>
       <button class="btn ghost sm" id="pk-quick">+ 아이 바로 추가</button>
-      ${C.owner ? `<button class="btn primary sm" id="pk-group">📢 단체 링크 복사</button><button class="btn ghost sm" id="pk-manage">아이 관리</button>` : ""}
+      ${C.owner ? `<button class="btn primary sm" id="pk-group">📢 단체 링크 복사</button><button class="btn ghost sm" id="pk-fixed-ed">📌 고정 요일</button><button class="btn ghost sm" id="pk-manage">아이 관리</button>` : ""}
     </div>
 
     <section class="card pk-board-wrap"><div class="pk-board">${dates.map((dt, i) => {
@@ -161,6 +161,7 @@ function draw() {
   $$("[data-memo]", root).forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openMemo(b.dataset.memo); }));
   $$(".pk-col-b", root).forEach((col) => makeSortable(col, ".pk-n:not(.x)", { onDrop: dropOnBoard }));
   $("#pk-manage", root)?.addEventListener("click", openManage);
+  $("#pk-fixed-ed", root)?.addEventListener("click", openFixed);
   $("#pk-quick", root)?.addEventListener("click", openQuick);
   $("#pk-group", root)?.addEventListener("click", copyGroup);
   $("#pk-send-miss", root)?.addEventListener("click", () => openSender(missing, `${wLabel} 신청 링크 보내기`));
@@ -198,12 +199,12 @@ function gridHtml(dates) {
 }
 
 /* ================= 창 ================= */
-function modal(html, cls = "") {
+function modal(html, cls = "", onClose = null) {
   const ov = document.createElement("div");
   ov.className = "rc-overlay";
   ov.innerHTML = `<div class="rc-box pk-box ${cls}">${html}</div>`;
   document.body.appendChild(ov);
-  const close = () => ov.remove();
+  const close = () => { ov.remove(); if (onClose) onClose(); };
   ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
   $$("[data-close]", ov).forEach((b) => b.addEventListener("click", close));
   return { ov, close };
@@ -587,6 +588,32 @@ function openSender(list, title) {
     </div>`, "wide");
   bindSearch(ov);
   draw(ov);
+}
+
+/* ================= 고정 요일 한 번에 정하기 (최고 관리자) ================= */
+// 정기 아이마다 요일을 눌러 켜고 끔 → 바로 저장. 고정 요일 아이는 신청이 없어도 그 요일로 들어감
+function openFixed() {
+  const list = ps.dogs.filter((d) => d.active && d.kind !== "occasional").sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  const { ov } = modal(`
+    <div class="rc-head"><b class="grow">📌 고정 요일 정하기</b><button class="btn ghost sm" data-close>닫기</button></div>
+    <div class="rc-body">
+      <p class="muted small">요일을 누르면 바로 저장돼요. 고정 요일을 켜 둔 아이는 보호자가 신청하지 않아도 매주 그 요일에 들어가요. 고정이 아닌 아이는 다 꺼 두세요.</p>
+      ${searchBox()}
+      <div class="pk-manage">${list.map((d) => `<div class="pk-mrow pk-fxrow" data-q="${esc(qOf(d))}">
+        <span class="grow"><b>${esc(d.name)}</b></span>
+        <div class="pk-pick pk-pick-sm">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<button type="button" data-fxd="${d.id}" data-n="${n}" class="${(d.fixed_days || []).includes(n) ? "on" : ""}">${DOW[n]}</button>`).join("")}</div>
+      </div>`).join("") || `<p class="muted small">정기 아이가 없어요.</p>`}<p class="muted small pk-none" hidden>찾는 아이가 없어요.</p></div>
+    </div>`, "wide", async () => { await load(); draw(); });
+  bindSearch(ov);
+  $$("[data-fxd]", ov).forEach((b) => b.addEventListener("click", async () => {
+    const dog = dogById(b.dataset.fxd); if (!dog) return;
+    b.classList.toggle("on");
+    const days = $$(`[data-fxd="${dog.id}"].on`, ov).map((x) => +x.dataset.n).sort();
+    const { error } = await C.sb.from("pd_dogs").update({ fixed_days: days }).eq("id", dog.id);
+    if (error) { b.classList.toggle("on"); toast("저장하지 못했어요"); return; }
+    dog.fixed_days = days;
+    toast(days.length ? `${dog.name} 고정: ${days.map((n) => DOW[n]).join("·")}` : `${dog.name} 고정 요일 없음`);
+  }));
 }
 
 /* ================= 아이 관리 (최고 관리자) ================= */
