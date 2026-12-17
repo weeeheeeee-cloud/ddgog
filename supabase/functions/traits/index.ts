@@ -6,6 +6,8 @@ import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 
 const KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 const MODEL = Deno.env.get("TRAITS_MODEL") ?? "claude-haiku-5-5";
+// 생각 과정 없이 바로 답하게 (짧은 답이라 필요 없고, 돈만 더 듦)
+const THINK_OFF = (Deno.env.get("TRAITS_THINK") ?? "off") === "off";
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
 
 const SYSTEM = `Describe the MAIN dog (biggest, in focus, nearest the centre) of a dog-daycare photo using fixed words only.
@@ -24,7 +26,7 @@ async function read(admin: any, bucket: string, path: string) {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: MODEL, max_tokens: 250, system: SYSTEM, messages: [{ role: "user", content: [
+    body: JSON.stringify({ model: MODEL, max_tokens: 1200, ...(THINK_OFF ? { thinking: { type: "disabled" } } : {}), system: SYSTEM, messages: [{ role: "user", content: [
       { type: "image", source: { type: "base64", media_type: "image/jpeg", data: encodeBase64(new Uint8Array(await data.arrayBuffer())) } },
       { type: "text", text: "Main dog?" },
     ] }] }),
@@ -33,7 +35,7 @@ async function read(admin: any, bucket: string, path: string) {
   const out = await res.json();
   const text: string = (out.content ?? []).map((c: { text?: string }) => c.text ?? "").join("");
   const m = text.match(/\{[\s\S]*\}/);
-  if (!m) throw new Error("no json: " + text.slice(0, 80));
+  if (!m) throw new Error(`no json: ${out.stop_reason} ${out.usage?.output_tokens} ${text.slice(0, 60)}`);
   return { t: JSON.parse(m[0]), u: out.usage };
 }
 

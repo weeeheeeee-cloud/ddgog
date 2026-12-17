@@ -1,0 +1,4 @@
+-- 새 분류 (2026-12-17). 실제 함수 본문은 Supabase 마이그레이션 참고:
+--  burst_rule_off (피트니스 25초 규칙 뺌), photo_and_ref_traits, fp_gallery_table, rank_candidates_v2, candidate_images, sorter_go_live, kick_uses_new_sorter
+-- 순서: ① place_sure(AI 없이 확실한 사진) ② sorter 1단계(생김새로 거르고 비교) ③ sorter 2단계(오늘 사진·옷과 비교) ④ sorter 3단계(마지막 추리)
+-- 되돌리기: update app_settings set value = '{"on": false}' where name = 'sorter';   → 예전 방식(auto-classify + classify)
