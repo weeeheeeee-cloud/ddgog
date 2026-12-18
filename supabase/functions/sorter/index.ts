@@ -43,7 +43,15 @@ Deno.serve(async (req) => {
   if (!p) return json({ error: "no photo" }, 404);
   if (p.confidence === "manual" && !dry) return json({ unchanged: true, manual: true });
 
+  // 실패하면 바로 다시 대기로 돌려놓아 다음 분에 다시 시도 (넘겨 둔 사진은 4분 뒤 자동으로 다시 시도)
+  const release = async () => { if (!dry) await admin.from("photos").update({ status: "pending", claimed_at: null }).eq("id", photo_id).eq("status", "working"); };
   try {
+    // 강아지 부분만 잘라 둔 사진이 없으면 먼저 만듦 (여러 마리가 찍힌 사진에서 주인공을 크게 보려고)
+    if (p.crop_path === null && !dry) {
+      await fetch(`${URL}/functions/v1/crop`, { method: "POST", headers: { "content-type": "application/json", "x-worker-key": k.key }, body: JSON.stringify({ photo_id }) }).then((r) => r.text()).catch(() => {});
+      const { data: c } = await admin.from("photos").select("crop_path").eq("id", photo_id).single();
+      p.crop_path = c?.crop_path || null;
+    }
     // 생김새를 아직 안 읽었으면 먼저 읽음 (아주 적은 비용)
     if (!p.traits) {
       await fetch(`${URL}/functions/v1/traits`, { method: "POST", headers: { "content-type": "application/json", "x-worker-key": k.key }, body: JSON.stringify({ photo_ids: [photo_id] }) }).then((r) => r.text());
@@ -109,9 +117,9 @@ Deno.serve(async (req) => {
     const nImg = content.filter((x) => x.type === "image").length;
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "x-api-key": KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: dry && model ? model : MODEL, max_tokens: 3000, system: SYSTEM, messages: [{ role: "user", content }] }),
+      body: JSON.stringify({ model: dry && model ? model : MODEL, max_tokens: 8000, system: SYSTEM, messages: [{ role: "user", content }] }),
     });
-    if (res.status === 429 || res.status === 529 || res.status >= 500) return json({ error: "busy", retryable: true }, 503);
+    if (res.status === 429 || res.status === 529 || res.status >= 500) { await release(); return json({ error: "busy", retryable: true }, 503); }
     if (!res.ok) throw new Error(`api ${res.status} ${(await res.text()).slice(0, 150)}`);
     const out = await res.json();
     const text: string = (out.content ?? []).map((c: Any) => c.text ?? "").join("");
@@ -120,7 +128,7 @@ Deno.serve(async (req) => {
     const ans = at(a.best);
     const best = ans ?? top, aiSure = a.sure === true && !!ans, agree = ans === top;
     const why = `${a.look ?? ""} → ${a.why ?? ""}`.slice(0, 170);
-    if (dry) return json({ photo_id, stage, best, second: at(a.second), sure: aiSure, agree, why, cands: cand.length, nImg, in: out.usage?.input_tokens, out: out.usage?.output_tokens });
+    if (dry) return json({ photo_id, stage, best, second: at(a.second), sure: aiSure, agree, why, cands: cand.length, nImg, in: out.usage?.input_tokens, out: out.usage?.output_tokens, stop: out.stop_reason });
 
     // 확실 = AI도 확신하고, 닮은 정도 계산도 같은 아이를 1등으로 꼽을 때 (12/17 시험: 1단계 40장 중 34장, 2단계 20장 중 20장 맞음)
     const sure = aiSure && agree, name = D.get(best)?.name ?? "?";
@@ -138,6 +146,7 @@ Deno.serve(async (req) => {
     return json({ status: "review", guess: name });
   } catch (e) {
     console.error("sorter", photo_id, String(e));
+    await release();
     return json({ error: String(e).slice(0, 200) }, 500);
   }
 });

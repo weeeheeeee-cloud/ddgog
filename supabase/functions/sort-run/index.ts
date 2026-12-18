@@ -25,18 +25,25 @@ Deno.serve(async (req) => {
     return false;
   };
   const sure = async (id: string) => { const { data, error } = await admin.rpc("place_sure", { p_photo: id }); if (error) console.error("place_sure", error.message); return !!data; };
+  // 비교는 DB 를 거쳐 한 장씩 따로 보냄(send_sorter). 여기서 바로 여러 번 부르면 '한 번에 부를 수 있는 횟수' 제한에 걸려 멈췄음 (12/18)
+  const MAX = 12; // 동시에 비교하는 사진 수
+  const nap = (ms: number) => new Promise((x) => setTimeout(x, ms));
+  const send = async (id: string, stage: number) => { const { error } = await admin.rpc("send_sorter", { p_photo: id, p_stage: stage }); if (error) throw new Error("send " + error.message); };
+  const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+  const count = async (st: string[]) => { const { count: c, error } = await admin.from("photos").select("id", { count: "exact", head: true }).eq("day", day).in("status", st); if (error) throw new Error("count " + error.message); return c ?? 0; };
   // ---- ①② 새로 올라온 사진
-  while (Date.now() - started < 55_000) {
-    const { data: batch } = await admin.rpc("claim_pending", { p_day: day, p_n: 6 });
+  while (Date.now() - started < 50_000) {
+    const free = MAX - await count(["working"]);
+    if (free <= 0) { await nap(2500); continue; }
+    const { data: batch } = await admin.rpc("claim_pending", { p_day: day, p_n: Math.min(6, free) });
     if (!batch?.length) break;
     const { data: info } = await admin.from("photos").select("id, find_dogs, practice").in("id", batch.map((x: { id: string }) => x.id));
     await Promise.all((info ?? []).map(async (x) => {
       try {
-        if (x.practice || (x.find_dogs ?? []).length) { await call("crop", { photo_id: x.id }); if (await call("classify", { photo_id: x.id })) { stat.old++; return; } }
+        if (x.practice || (x.find_dogs ?? []).length) { if (await call("classify", { photo_id: x.id })) { stat.old++; return; } }
         else {
           if (await sure(x.id)) { stat.free++; return; }
-          await call("crop", { photo_id: x.id });
-          if (await call("sorter", { photo_id: x.id, stage: 1 })) { stat.s1++; return; }
+          await send(x.id, 1); stat.s1++; return;
         }
       } catch (e) { console.error("s1", x.id, String(e)); }
       stat.fail++;
@@ -44,32 +51,35 @@ Deno.serve(async (req) => {
     }));
   }
   // ---- ③④ 넘겨 둔 사진: 새 사진이 다 처리되고 3분 동안 더 올라오지 않으면 시작 (계속 올라오는 날에는 20분 지난 사진부터)
-  const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
-  const wait = () => admin.from("photos").select("id", { count: "exact", head: true }).eq("day", day).in("status", ["pending", "working"]);
   const { data: lastUp } = await admin.from("photos").select("created_at").eq("day", day).order("created_at", { ascending: false }).limit(1).maybeSingle();
-  const { count: waiting } = await wait();
-  const quiet = !waiting && !!lastUp && lastUp.created_at < ago(3);
+  const quiet = !(await count(["pending", "working"])) && !!lastUp && lastUp.created_at < ago(3);
+  const skipped = () => admin.from("photos").select("id", { count: "exact", head: true }).eq("day", day).eq("practice", false).eq("status", "review").eq("pass2", false).or("confidence.is.null,confidence.neq.manual");
   const later = async (stage: 2 | 3, before: string) => {
-    let qy = admin.from("photos").select("id").eq("day", day).eq("practice", false).eq("status", "review").eq("pass2", false)
-      .or("confidence.is.null,confidence.neq.manual").lt("created_at", before).or(`claimed_at.is.null,claimed_at.lt.${ago(4)}`);
-    qy = stage === 2 ? qy.lt("stage", 2) : qy.eq("stage", 2);
-    const { data: list } = await qy.order("taken_at", { ascending: true, nullsFirst: false }).limit(60);
-    let i = 0; const L = list ?? [];
-    await Promise.all(Array.from({ length: Math.min(6, L.length) }, async () => {
-      while (i < L.length && Date.now() - started < 85_000) {
-        const id = L[i++].id;
-        const { data: mine } = await admin.from("photos").update({ claimed_at: new Date().toISOString() }).eq("id", id).eq("status", "review").eq("pass2", false)
-          .or(`claimed_at.is.null,claimed_at.lt.${ago(4)}`).select("id");
-        if (!mine?.length) continue;
-        if (await sure(id)) { stat.free++; continue; } // 그 사이 오늘 확정 사진이 쌓여 확실해졌으면 AI 없이
-        await call("crop", { photo_id: id });
-        if (await call("sorter", { photo_id: id, stage })) stage === 2 ? stat.s2++ : stat.s3++; else stat.fail++;
-      }
-    }));
-    return L.length;
+    while (Date.now() - started < 60_000) {
+      const { count: busy, error: e1 } = await skipped().gt("claimed_at", ago(4));
+      if (e1) throw new Error("busy " + e1.message);
+      const free = MAX - (busy ?? 0);
+      if (free <= 0) { await nap(2500); continue; }
+      let qy = admin.from("photos").select("id").eq("day", day).eq("practice", false).eq("status", "review").eq("pass2", false)
+        .or("confidence.is.null,confidence.neq.manual").lt("created_at", before).or(`claimed_at.is.null,claimed_at.lt.${ago(4)}`);
+      qy = stage === 2 ? qy.lt("stage", 2) : qy.eq("stage", 2);
+      const { data: list } = await qy.order("taken_at", { ascending: true, nullsFirst: false }).limit(Math.min(6, free));
+      if (!list?.length) return;
+      await Promise.all(list.map(async ({ id }) => {
+        try {
+          const { data: mine } = await admin.from("photos").update({ claimed_at: new Date().toISOString() }).eq("id", id).eq("status", "review").eq("pass2", false)
+            .or(`claimed_at.is.null,claimed_at.lt.${ago(4)}`).select("id");
+          if (!mine?.length) return;
+          if (await sure(id)) { stat.free++; return; } // 그 사이 오늘 확정 사진이 쌓여 확실해졌으면 AI 없이
+          await send(id, stage); stage === 2 ? stat.s2++ : stat.s3++;
+        } catch (e) { stat.fail++; console.error("later", id, String(e)); }
+      }));
+    }
   };
-  const n2 = Date.now() - started < 60_000 ? await later(2, quiet ? new Date().toISOString() : ago(20)) : 1;
+  await later(2, quiet ? new Date().toISOString() : ago(20));
   // 마지막 추리는 다른 사진이 모두 자리를 잡은 뒤에만 (계속 올라오는 날에는 40분 지난 사진부터)
-  if (!n2 && Date.now() - started < 60_000) await later(3, quiet ? new Date().toISOString() : ago(40));
+  const cut3 = quiet ? new Date().toISOString() : ago(40);
+  const { count: left2, error: e2 } = await skipped().lt("stage", 2).lt("created_at", cut3);
+  if (!e2 && !left2) await later(3, cut3);
   return json({ day, ...stat });
 });

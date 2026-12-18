@@ -2804,6 +2804,27 @@ async function ensureVec(id) {
     if (v) await sb.from("photos").update({ vec: v }).eq("id", id);
   } catch (e) { console.warn(e); }
 }
+const kstDay = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+let watching = false;
+async function watchServerSort() {
+  if (watching) return;
+  watching = true;
+  const day = state.day; let total = 0;
+  try {
+    for (let i = 0; i < 400 && state.day === day && !state.busy; i++) {
+      const { count: left, error } = await sb.from("photos").select("id", { count: "exact", head: true }).eq("day", day).eq("practice", false).in("status", ["pending", "working"]);
+      if (error) { await sleep(15000); continue; }
+      if (!left) break;
+      total = Math.max(total, left);
+      progress("AI가 강아지별로 묶는 중… 화면을 꺼도 계속 분류돼요", total - left, total, "확실한 사진부터 들어가고, 애매한 사진은 업로드가 끝난 뒤 오늘 사진·옷과 다시 비교해서 넣어요.");
+      if (i % 3 === 0 && state.tab === "photos") { await loadDogs(); await loadPhotos(); await renderPhotos(); }
+      await sleep(10000);
+    }
+  } catch (e) { console.warn(e); }
+  watching = false;
+  $("#progress").classList.add("hidden");
+  if (state.day === day && !state.busy) await render();
+}
 async function classifyPending() {
   if (state.busy) return;
   const { count: waiting } = await sb.from("photos").select("id", { count: "exact", head: true }).eq("day", state.day).eq("practice", !!state.practice).eq("status", "pending");
@@ -2821,6 +2842,8 @@ async function classifyPending() {
     await render();
     return;
   }
+  // 오늘 사진은 서버가 새 순서(확실한 사진 → 비교 → 오늘 옷과 다시 비교 → 마지막 추리)로 분류하므로, 화면은 기다리며 보여 주기만 함
+  if (state.attendance.size && !state.practice && !state.find.length && state.day === kstDay()) { watchServerSort(); return; }
   // 명단 없음 = 학습 모드: 사진 지문으로 전체 아이 중 닮은 10마리를 추려서 비교 (지문이 없으면 먼저 만듦)
   state.busy = true;
   await loadPractice();
@@ -4654,7 +4677,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) chec
 
 // 실시간 연결이 끊겼을 때를 대비해 30초마다도 확인해서 자동 분류
 setInterval(async () => {
-  if (state.busy || state.draft || document.hidden || state.day !== kstToday()) return;
+  if (state.busy || watching || state.draft || document.hidden || state.day !== kstToday()) return;
   const { count } = await sb.from("photos").select("id", { count: "exact", head: true }).eq("day", state.day).eq("status", "pending");
   if (!count) return;
   if (!state.attendance.size) {
