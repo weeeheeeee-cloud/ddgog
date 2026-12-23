@@ -3751,7 +3751,10 @@ async function saveAll(btn, onlyUnsorted = false) {
     let n = 0, added = 0, kept = 0;
     const tick = () => { n++; btn.textContent = `저장 중 ${n}/${total}`; progress("📥 다운로드 중… 창을 닫지 마세요", n, total, `새로 받는 사진 ${added}장 · 이미 받은 사진 ${kept}장 건너뜀`); };
     progress("📥 다운로드 중… 창을 닫지 마세요", 0, total);
-    for (const [id, photos] of groups) {
+    // 받는 순서: 호텔링(H_) 먼저 → 나머지 가나다순 → '분류 안 됨'은 맨 끝
+    const rank = (id) => (id === UNSORTED_DIR.id ? 2 : state.hotel?.has?.(id) ? 0 : 1);
+    const ordered = [...groups].sort(([a], [b]) => rank(a) - rank(b) || folderLabel(dogOf(a)).localeCompare(folderLabel(dogOf(b)), "ko"));
+    for (const [id, photos] of ordered) {
       const dog = dogOf(id);
       if (root) {
         const r = await syncFolder(await root.getDirectoryHandle(safeName(folderLabel(dog)), { create: true }), dog, photos,
