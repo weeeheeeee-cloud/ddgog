@@ -11,8 +11,9 @@ const fmtPhone = (s) => { const d = String(s || "").replace(/\D/g, ""); return d
 const when = (ts) => { const k = new Date(Date.parse(ts) + 9 * 3600e3).toISOString(); return `${+k.slice(5, 7)}/${+k.slice(8, 10)} ${k.slice(11, 16)}`; };
 const linkOf = (t) => `${location.origin}${location.pathname.replace(/[^/]*$/, "")}ev.html?k=${t}`;
 
-// 몸무게 { 이름: kg } → "코코 4.5kg, 보리 7kg"
-const kgOf = (r) => Object.entries(r.weights || {}).map(([n, v]) => `${n} ${v}kg`).join(", ");
+// 응답 하나 → 강아지 한 마리씩 { name, breed, kg, phone }
+const dogsOf = (r) => r.dog_names.split(",").map((s) => s.trim()).filter(Boolean)
+  .map((name) => ({ name, breed: r.breeds?.[name] || "-", kg: r.weights?.[name] != null ? `${r.weights[name]}kg` : "-", phone: r.phone }));
 
 const es = { events: [], cur: null, rsvps: [] };
 
@@ -69,6 +70,20 @@ async function loadRsvps() {
   es.rsvps = data || [];
 }
 
+// 강아지 정보를 받는 이벤트: 참석 강아지·견종·몸무게·보호자 번호만
+function dogList(yes, no) {
+  const esc = C.esc, dogs = yes.flatMap(dogsOf);
+  return `
+      <div class="ev-stats" style="grid-template-columns:1fr 1fr">
+        <div class="yes"><b>${dogs.length}</b><small>참석 강아지</small></div>
+        <div class="no"><b>${no.flatMap(dogsOf).length}</b><small>불참 강아지</small></div>
+      </div>
+      ${dogs.length ? `<table class="ev-table">
+        <thead><tr><th>강아지</th><th>견종</th><th>몸무게</th><th>보호자 번호</th></tr></thead>
+        <tbody>${dogs.map((d) => `<tr><td><b>${esc(d.name)}</b></td><td>${esc(d.breed)}</td><td><b>${esc(d.kg)}</b></td><td style="white-space:nowrap">${esc(fmtPhone(d.phone))}</td></tr>`).join("")}</tbody></table>`
+    : `<p class="muted" style="margin-top:14px">아직 참석하는 강아지가 없어요.</p>`}`;
+}
+
 function draw() {
   const esc = C.esc, root = C.root, today = kstToday();
   const ev = es.events.find((e) => e.id === es.cur);
@@ -99,22 +114,21 @@ function draw() {
           <button class="btn ghost sm" id="ev-toggle">${ev.open ? "응답 마감하기" : "응답 다시 받기"}</button>
         </div>
       </div>
-      <div class="ev-stats">
+      ${ev.ask_weight ? dogList(yes, no) : `<div class="ev-stats">
         <div class="yes"><b>${yes.length}</b><small>참석 (가족)</small></div>
-        ${ev.ask_people ? `<div class="yes"><b>${people}</b><small>참석 인원</small></div>`
-          : `<div class="yes"><b>${yes.reduce((a, r) => a + r.dog_names.split(",").filter((s) => s.trim()).length, 0)}</b><small>참석 강아지</small></div>`}
+        ${ev.ask_people ? `<div class="yes"><b>${people}</b><small>참석 인원</small></div>` : ""}
         <div class="no"><b>${no.length}</b><small>불참</small></div>
         <div><b>${es.rsvps.length}</b><small>응답 합계</small></div>
       </div>
       ${rows.length ? `<table class="ev-table">
-        <thead><tr><th>강아지</th><th>참석</th>${ev.ask_people ? `<th style="text-align:center">인원</th>` : ""}${ev.ask_weight ? "<th>몸무게</th>" : ""}<th class="ph">보호자 번호</th><th>남긴 말</th></tr></thead>
+        <thead><tr><th>강아지</th><th>참석</th>${ev.ask_people ? `<th style="text-align:center">인원</th>` : ""}<th class="ph">보호자 번호</th><th>남긴 말</th></tr></thead>
         <tbody>${rows.map((r) => `<tr class="${r.attend ? "" : "no"}">
           <td><b>${esc(r.dog_names)}</b><br><small>${when(r.updated_at)}</small></td>
           <td>${r.attend ? `<span class="y">참석</span>` : `<span class="x">불참</span>`}</td>
-          ${ev.ask_people ? `<td class="n">${r.attend ? `${r.people}명` : "-"}</td>` : ""}${ev.ask_weight ? `<td><b>${esc(r.attend ? kgOf(r) || "-" : "-")}</b></td>` : ""}
+          ${ev.ask_people ? `<td class="n">${r.attend ? `${r.people}명` : "-"}</td>` : ""}
           <td class="ph"><small>${esc(fmtPhone(r.phone))}</small></td>
           <td class="ev-memo">${esc(r.memo || "")}</td></tr>`).join("")}</tbody></table>`
-        : `<p class="muted" style="margin-top:14px">아직 응답이 없어요. 위의 ‘보호자 링크 복사’를 눌러 단톡방이나 카톡으로 보내 주세요.</p>`}
+        : `<p class="muted" style="margin-top:14px">아직 응답이 없어요. 위의 ‘보호자 링크 복사’를 눌러 단톡방이나 카톡으로 보내 주세요.</p>`}`}
     </section>`}`;
 
   $$("[data-ev]", root).forEach((b) => b.addEventListener("click", async () => { es.cur = b.dataset.ev; await loadRsvps(); draw(); }));
@@ -122,7 +136,7 @@ function draw() {
   $("#ev-edit", root)?.addEventListener("click", () => openForm(ev));
   $("#ev-reload", root)?.addEventListener("click", async () => { await loadEvents(); await loadRsvps(); draw(); C.toast("새로 불러왔어요"); });
   $("#ev-copy", root)?.addEventListener("click", async () => {
-    const text = `[댕겨올개] ${ev.title} 참석 여부 알려 주세요 🐶\n${dateLabel(ev.day)}\n아래 링크에서 ${ev.ask_people ? "참석/불참과 오시는 인원을 골라 주세요." : "참석/불참을 골라 주세요."}${ev.ask_weight ? " 강아지 몸무게도 적어 주세요." : ""}\n${linkOf(ev.token)}`;
+    const text = `[댕겨올개] ${ev.title} 참석 여부 알려 주세요 🐶\n${dateLabel(ev.day)}\n아래 링크에서 ${ev.ask_people ? "참석/불참과 오시는 인원을 골라 주세요." : "참석/불참을 골라 주세요."}${ev.ask_weight ? " 강아지 견종과 몸무게도 적어 주세요." : ""}\n${linkOf(ev.token)}`;
     try { await navigator.clipboard.writeText(text); C.toast("안내 글과 링크를 복사했어요. 카톡에 붙여 넣으세요."); }
     catch { window.uiPrompt ? window.uiPrompt("아래 글을 복사해 주세요", text) : prompt("아래 글을 복사해 주세요", text); }
   });
@@ -146,7 +160,7 @@ function openForm(ev) {
       <label>보호자에게 보일 안내 <small class="muted">선택</small></label>
       <textarea id="evf-note" rows="3" placeholder="예: 오후 2시 · 댕겨올개 2층 · 간식 준비해 드려요">${esc(ev?.note || "")}</textarea>
       <label><input type="checkbox" id="evf-people" ${ev?.ask_people === false ? "" : "checked"} style="width:auto"> 오시는 인원 받기</label>
-      <label><input type="checkbox" id="evf-weight" ${ev?.ask_weight ? "checked" : ""} style="width:auto"> 강아지 몸무게 받기</label>
+      <label><input type="checkbox" id="evf-weight" ${ev?.ask_weight ? "checked" : ""} style="width:auto"> 강아지 견종·몸무게 받기</label>
     </div>
     <div class="row" style="margin-top:14px">
       ${ev ? `<button class="btn danger sm" id="evf-del">삭제</button>` : ""}

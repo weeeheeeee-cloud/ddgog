@@ -10,7 +10,7 @@
 <!-- 카톡 등에 링크를 보낼 때 보이는 미리보기 (다음 이벤트 때 여기 사진·글을 바꿔 주세요) -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="댕겨올개 세신데이 · 1월 1일">
-<meta property="og:description" content="참석 여부와 강아지 몸무게를 알려 주세요 🛁">
+<meta property="og:description" content="참석할 강아지 이름·견종·몸무게를 알려 주세요 🛁">
 <meta property="og:image" content="https://weeeheeeee-cloud.github.io/ddgog/ev-sesin.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="1200">
@@ -36,9 +36,12 @@
 
   .hero .photo { display:block; width:100%; height:auto; border-radius:20px; margin:18px 0 0; }
   .kg { display:grid; gap:8px; }
-  .kg label { display:flex; align-items:center; gap:10px; background:#fff; border-radius:16px; padding:8px 16px; font-weight:800; }
-  .kg label span { flex:1; min-width:0; overflow-wrap:anywhere; }
-  .kg label input { width:96px; border:0; border-radius:12px; background:var(--cream); padding:10px 12px; text-align:right; font-weight:800; color:var(--navy); }
+  .kg .one { background:#fff; border-radius:16px; padding:12px 14px; }
+  .kg .one b { display:block; margin:0 2px 8px; overflow-wrap:anywhere; }
+  .kg .one div { display:flex; align-items:center; gap:8px; font-weight:800; }
+  .kg .one input { border:0; border-radius:12px; background:var(--cream); padding:10px 12px; font-weight:700; color:var(--navy); }
+  .kg .one input[data-br] { flex:1; }
+  .kg .one input[data-kg] { width:88px; text-align:right; }
   .kg p { margin:0 4px; color:var(--muted); font-size:14px; }
 
   .sheet { background:var(--cream); border-radius:30px 30px 0 0; margin:-34px auto 0; max-width:520px; min-height:62vh;
@@ -122,7 +125,7 @@ async function call(body) {
 const err = (m) => { const e = $("#err"); e.textContent = m || ""; e.classList.toggle("on", !!m); };
 
 let EV = null;
-const F = { phone: "", dogs: [], pick: new Set(), typed: "", attend: null, people: 1, memo: "", kg: {} };
+const F = { phone: "", dogs: [], pick: new Set(), typed: "", attend: null, people: 1, memo: "", kg: {}, br: {} };
 const namesOf = () => [...new Set([...F.pick, ...F.typed.split(/[,\s·/]+/).filter(Boolean)])];
 
 async function start() {
@@ -154,9 +157,9 @@ function stepPhone() {
     try {
       const r = await call({ action: "find", phone: ph.value });
       F.phone = ph.value; try { localStorage.setItem(PH_KEY, ph.value); } catch { /* 괜찮음 */ }
-      F.dogs = r.dogs || [];
+      F.dogs = r.dogs || []; F.kg = {}; F.br = { ...(r.breeds || {}) };
       if (r.prev) {
-        F.attend = r.prev.attend; F.people = r.prev.people || 1; F.memo = r.prev.memo || ""; F.kg = { ...(r.prev.weights || {}) };
+        F.attend = r.prev.attend; F.people = r.prev.people || 1; F.memo = r.prev.memo || ""; F.kg = { ...(r.prev.weights || {}) }; F.br = { ...F.br, ...(r.prev.breeds || {}) };
         const names = r.prev.dog_names.split(/\s*,\s*/).filter(Boolean);
         F.pick = new Set(names.filter((n) => F.dogs.includes(n)));
         F.typed = names.filter((n) => !F.dogs.includes(n)).join(", ");
@@ -184,18 +187,19 @@ function stepForm(again) {
     ${F.dogs.length ? `<div class="chips">${F.dogs.map((n) => `<button data-n="${esc(n)}">${esc(n)}</button>`).join("")}</div>
       <input class="in" id="typed" style="margin-top:8px" placeholder="다른 아이도 있으면 이름을 적어 주세요" value="${esc(F.typed)}">`
       : `<input class="in" id="typed" placeholder="예: 코코, 보리" value="${esc(F.typed)}">`}
-    ${EV.ask_weight ? `<div id="kg-wrap"><h2 style="margin-top:22px">강아지 몸무게 <small>kg</small></h2><div class="kg" id="kg"></div></div>` : ""}
-    <h2>남길 말 <small>선택</small></h2>
-    <textarea class="in" id="memo" placeholder="궁금한 점이나 전할 말이 있으면 적어 주세요">${esc(F.memo)}</textarea>
+    ${EV.ask_weight ? `<div id="kg-wrap"><h2 style="margin-top:22px">견종 · 몸무게</h2><div class="kg" id="kg"></div></div>` : ""}
+    ${EV.ask_weight ? "" : `<h2>남길 말 <small>선택</small></h2>
+    <textarea class="in" id="memo" placeholder="궁금한 점이나 전할 말이 있으면 적어 주세요">${esc(F.memo)}</textarea>`}
     <button class="save" id="save">${again ? "고쳐서 저장" : "응답 보내기"}</button>
     <button class="save ghost" id="back" style="margin-top:14px">전화번호 다시 입력</button>`;
-  const drawKg = () => { // 고른 아이마다 몸무게 칸 하나씩
+  const drawKg = () => { // 고른 아이마다 견종·몸무게 칸
     if (!EV.ask_weight) return;
     $("#kg-wrap").style.display = F.attend === false ? "none" : "";
     const names = namesOf();
-    $("#kg").innerHTML = names.length ? names.map((n) => `<label><span>${esc(n)}</span><input type="text" inputmode="decimal" maxlength="5" placeholder="예: 4.5" data-kg="${esc(n)}" value="${esc(F.kg[n] ?? "")}">kg</label>`).join("")
+    $("#kg").innerHTML = names.length ? names.map((n) => `<div class="one"><b>${esc(n)}</b><div><input type="text" maxlength="30" placeholder="견종 (예: 말티푸)" aria-label="${esc(n)} 견종" data-br="${esc(n)}" value="${esc(F.br[n] ?? "")}"><input type="text" inputmode="decimal" maxlength="5" placeholder="4.5" aria-label="${esc(n)} 몸무게" data-kg="${esc(n)}" value="${esc(F.kg[n] ?? "")}">kg</div></div>`).join("")
       : `<p>강아지 이름을 먼저 골라 주시거나 적어 주세요.</p>`;
     document.querySelectorAll("[data-kg]").forEach((i) => i.addEventListener("input", () => { F.kg[i.dataset.kg] = i.value.trim(); }));
+    document.querySelectorAll("[data-br]").forEach((i) => i.addEventListener("input", () => { F.br[i.dataset.br] = i.value.trim(); }));
   };
   const draw = () => {
     document.querySelectorAll(".yn button").forEach((b) => b.classList.toggle("on", F.attend === (b.dataset.a === "1")));
@@ -215,20 +219,22 @@ function stepForm(again) {
   $("#back").addEventListener("click", () => { err(""); stepPhone(); });
   $("#save").addEventListener("click", async () => {
     err("");
-    F.typed = $("#typed").value.trim(); F.memo = $("#memo").value.trim();
+    F.typed = $("#typed").value.trim(); F.memo = $("#memo")?.value.trim() ?? F.memo;
     const names = namesOf();
     if (F.attend === null) return err("참석 / 못 가요 중 하나를 눌러 주세요.");
     if (!names.length) return err("강아지 이름을 골라 주시거나 적어 주세요.");
-    const weights = {};
+    const weights = {}, breeds = {};
     if (EV.ask_weight && F.attend) for (const n of names) {
+      if (!F.br[n]) return err(`${n} 견종을 적어 주세요. (예: 말티푸)`);
+      breeds[n] = F.br[n];
       const v = Number(String(F.kg[n] ?? "").replace(",", ".").replace(/\s*kg$/i, ""));
       if (!(v >= 0.3 && v <= 90)) return err(`${n} 몸무게를 숫자로 적어 주세요. (예: 4.5)`);
       weights[n] = v;
     }
-    const kgText = (n) => (weights[n] ? `${n} ${weights[n]}kg` : n);
+    const kgText = (n) => (weights[n] ? `${n} (${breeds[n]}, ${weights[n]}kg)` : n);
     const b = $("#save"); b.disabled = true; b.textContent = "보내는 중…";
     try {
-      const r = await call({ action: "save", phone: F.phone, dog_names: names.join(", "), attend: F.attend, people: F.people, weights, memo: F.memo });
+      const r = await call({ action: "save", phone: F.phone, dog_names: names.join(", "), attend: F.attend, people: F.people, weights, breeds, memo: F.memo });
       $("#body").innerHTML = `
         <div class="done"><i>✓</i><b>${r.attend ? (EV.ask_people ? `참석 · ${r.people}명` : "참석") : "불참"}으로 받았어요</b>
           <span>${esc(names.map(kgText).join(", "))} · ${esc(dateLabel(EV.day))}\n${r.attend ? "그날 뵐게요!" : "다음에 함께해요!"}</span></div>
