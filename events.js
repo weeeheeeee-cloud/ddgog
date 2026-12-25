@@ -70,18 +70,22 @@ async function loadRsvps() {
   es.rsvps = data || [];
 }
 
-// 강아지 정보를 받는 이벤트: 참석 강아지·견종·몸무게·보호자 번호만
+// 강아지 정보를 받는 이벤트: 참석 강아지·견종·몸무게·보호자 번호, 그 아래 불참 강아지·보호자 번호
 function dogList(yes, no) {
-  const esc = C.esc, dogs = yes.flatMap(dogsOf);
+  const esc = C.esc, dogs = yes.flatMap(dogsOf), gone = no.flatMap(dogsOf);
   return `
       <div class="ev-stats" style="grid-template-columns:1fr 1fr">
         <div class="yes"><b>${dogs.length}</b><small>참석 강아지</small></div>
-        <div class="no"><b>${no.flatMap(dogsOf).length}</b><small>불참 강아지</small></div>
+        <div class="no"><b>${gone.length}</b><small>불참 강아지</small></div>
       </div>
       ${dogs.length ? `<table class="ev-table">
         <thead><tr><th>강아지</th><th>견종</th><th>몸무게</th><th>보호자 번호</th></tr></thead>
         <tbody>${dogs.map((d) => `<tr><td><b>${esc(d.name)}</b></td><td>${esc(d.breed)}</td><td><b>${esc(d.kg)}</b></td><td style="white-space:nowrap">${esc(fmtPhone(d.phone))}</td></tr>`).join("")}</tbody></table>`
-    : `<p class="muted" style="margin-top:14px">아직 참석하는 강아지가 없어요.</p>`}`;
+    : `<p class="muted" style="margin-top:14px">아직 참석하는 강아지가 없어요.</p>`}
+      ${gone.length ? `<h3 style="margin:22px 0 0;font-size:16px;color:var(--navy)">불참 강아지</h3>
+      <table class="ev-table">
+        <thead><tr><th>강아지</th><th>보호자 번호</th></tr></thead>
+        <tbody>${gone.map((d) => `<tr class="no"><td><b>${esc(d.name)}</b></td><td style="white-space:nowrap">${esc(fmtPhone(d.phone))}</td></tr>`).join("")}</tbody></table>` : ""}`;
 }
 
 function draw() {
