@@ -673,7 +673,7 @@ function requestBox() {
   const l = hs.requests;
   return `<div class="ho-head"><b>${l.length ? `🏨 새 신청 ${l.length}건` : ""}</b><button class="btn ghost sm" data-applylink>🔗 신규 고객 신청 링크</button></div>
     ${l.map((r) => `<button class="ho-bk" data-req="${r.id}"><span class="grow"><b>${esc(reqNames(r))}</b> <em class="ho-todo">확인 필요</em> <small class="muted">${esc(r.owner_name)} ${esc(r.phone)}</small>
-      <br><small class="muted">${md(r.check_in)}${r.in_time ? ` ${r.in_time}` : ""} → ${md(r.check_out)}${r.out_time ? ` ${r.out_time}` : ""}${r.pickup ? " · 🚗픽업" : ""}${r.drop_off ? " · 🏠드랍" : ""}</small></span></button>`).join("")}`;
+      <br><small class="muted">${md(r.check_in)}${r.in_time ? ` ${r.in_time}` : ""} → ${md(r.check_out)}${r.out_time ? ` ${r.out_time}` : ""}${r.pickup ? " · 🚗픽업" : ""}${r.drop_off ? " · 🏠드랍" : ""}${svcText({ services: r.services }) ? ` · ${svcText({ services: r.services })}` : ""}</small></span></button>`).join("")}`;
 }
 async function openRequest(r) {
   if (!r) return;
@@ -688,6 +688,7 @@ async function openRequest(r) {
       <section><h3>일정</h3>
         ${row("입실", `${md(r.check_in)} ${r.in_time || "시간 미정"}`)}${row("퇴실", `${md(r.check_out)} ${r.out_time || "시간 미정"}`)}${row("숙박", `${nights.length}박`)}
         ${row("픽드랍", [r.pickup ? "픽업" : "", r.drop_off ? "드랍" : ""].filter(Boolean).join(" · "))}
+        ${row("목욕·미용", svcText({ services: r.services }) && `${svcText({ services: r.services })} (금액은 확정한 뒤에 적어요)`)}
         ${row("그 기간", busy ? `이미 하룻밤 최대 ${busy}마리 예약` : "다른 예약 없음")}</section>
       <section><h3>강아지</h3>${r.pets.some((p) => pic(p.photo)) ? `<div class="ho-forms">${r.pets.filter((p) => pic(p.photo)).map((p) => `<a href="${esc(pic(p.photo))}" target="_blank" rel="noopener"><img src="${esc(pic(p.photo))}" alt="${esc(p.name)} 사진"></a>`).join("")}</div>` : ""}${r.pets.map((p) => row(p.name, [p.breed, p.sex === "M" ? "남아" : p.sex === "F" ? "여아" : "", p.neutered === "yes" ? "중성화 완료" : p.neutered === "no" ? "중성화 안 함" : "", p.age, p.weight ? `${p.weight}kg` : ""].filter(Boolean).join(" · "))).join("")}</section>
       <section><h3>보호자</h3>${row("이름", r.owner_name)}<div class="ho-kv"><span>전화</span><b><a href="tel:${digits(r.phone)}">${esc(r.phone)}</a></b></div>${row("주소", r.address)}${row("방문 경로", r.visit_source)}</section>
@@ -734,7 +735,7 @@ async function openRequest(r) {
         addedPets.push(np.id); names.push(p.name);
       }
       const b = { customer_id: cust.id, kind: cust.kind, label: names.join("/"), check_in: r.check_in, in_time: r.in_time, check_out: r.check_out, out_time: r.out_time,
-        pickup: r.pickup, drop_off: r.drop_off, status: "booked", services: {}, prepaid: false, manual: {}, extra_cost: 0, discount: 0,
+        pickup: r.pickup, drop_off: r.drop_off, status: "booked", services: { ...(r.services || {}) }, prepaid: false, manual: {}, extra_cost: 0, discount: 0,
         // 기존 고객의 상담 내용은 덮어쓰지 않고, 이번에 적은 말을 예약 메모에 남김
         notes: (old ? [r.health && `건강: ${r.health}`, r.behavior && `행동: ${r.behavior}`, r.requests && `요청: ${r.requests}`].filter(Boolean).join("\n") : r.requests) || null };
       b.calc = calcFee(b); b.total = settle(b.calc).total;
@@ -752,7 +753,7 @@ async function openRequest(r) {
       btn.disabled = false; btn.textContent = "예약 확정";
       return;
     }
-    close(); toast("고객과 예약을 등록했어요. 금액을 확인해 주세요", 4000);
+    close(); toast(svcText({ services: r.services }) ? "고객과 예약을 등록했어요. 목욕·미용 금액을 적어 주세요" : "고객과 예약을 등록했어요. 금액을 확인해 주세요", 4000);
     hs.month = r.check_in.slice(0, 7); hs.sel = r.check_in; hs.highlight = bookingId;
     if (hs.cal === "week") hs.week = addDays(r.check_in, -dow(r.check_in));
     await refresh();

@@ -119,12 +119,23 @@
       <label><input type="checkbox" id="drop">드랍 원해요</label>
     </div>
 
+    <h2>목욕 · 미용 <small>원하시면 골라 주세요</small></h2>
+    <div class="chk" id="svc">
+      <label><input type="checkbox" data-svc="bath">목욕</label>
+      <label><input type="checkbox" data-svc="hygiene">위생미용</label>
+      <label><input type="checkbox" data-svc="grooming">미용</label>
+    </div>
+    <div id="svc-more" class="hidden">
+      <label class="f"><span>원하시는 내용<i>선택</i></span><textarea class="in" id="svcnote" maxlength="300" placeholder="예: 콩이만 목욕, 몸은 짧게 얼굴은 둥글게"></textarea></label>
+      <p class="note" style="margin:0 6px 14px">금액은 아이마다 달라서 연락드릴 때 알려 드려요.</p>
+    </div>
+
     <label class="f"><span>부탁하실 말씀<i>선택</i></span><textarea class="in" id="req" maxlength="500"></textarea></label>
     <label class="f"><span>어떻게 알고 오셨나요?<i>선택</i></span><select class="in" id="src">
       <option value="">골라 주세요</option><option>네이버 검색</option><option>인스타그램</option><option>지인 소개</option><option>차량 보고</option><option>집 근처</option><option>기타</option></select></label>
 
     <h2>개인정보 동의</h2>
-    <div class="priv"><b>모으는 정보</b> 보호자 이름, 전화번호, 주소, 아이 정보와 사진<br><b>쓰는 곳</b> 호텔링 상담과 예약, 아이 돌봄, 픽업·드랍<br><b>보관 기간</b> 마지막 이용일부터 3년 (지워 달라고 하시면 바로 지워요)<br>동의하지 않으실 수 있지만, 그러면 온라인 신청은 어려워요.</div>
+    <div class="priv"><b>모으는 정보</b> 보호자 이름, 전화번호, 주소, 아이 정보와 사진<br><b>쓰는 곳</b> 호텔링 상담과 예약, 아이 돌봄, 목욕·미용, 픽업·드랍<br><b>보관 기간</b> 마지막 이용일부터 3년 (지워 달라고 하시면 바로 지워요)<br>동의하지 않으실 수 있지만, 그러면 온라인 신청은 어려워요.</div>
     <label class="agree" id="agree-l"><input type="checkbox" id="agree">개인정보 수집·이용에 동의해요</label>
 
     <div class="hp" aria-hidden="true"><label>비워 두세요<input id="website" tabindex="-1" autocomplete="off"></label></div>
@@ -216,6 +227,8 @@ $("#vax").addEventListener("change", (e) => {
   if (e.target.id === "novax") { if (e.target.checked) $$("[data-vax]").forEach((x) => { x.checked = false; }); }
   else if (e.target.checked) $("#novax").checked = false;
 });
+const picked = () => $$("[data-svc]").filter((x) => x.checked).map((x) => x.dataset.svc);
+$("#svc").addEventListener("change", () => $("#svc-more").classList.toggle("hidden", !picked().length));
 $("#phone").addEventListener("input", (e) => { e.target.value = fmtPhone(e.target.value); });
 $("#form").addEventListener("input", (e) => e.target.closest(".bad")?.classList.remove("bad"));
 $("#form").addEventListener("change", (e) => e.target.closest(".bad")?.classList.remove("bad"));
@@ -252,7 +265,7 @@ $("#form").addEventListener("submit", async (e) => {
   const body = {
     check_in: ci.value, in_time: v("#ct"), check_out: co.value, out_time: v("#ot"), pickup: $("#pickup").checked, drop_off: $("#drop").checked,
     pets: pets.map((p) => ({ ...p, weight: kgOf(p.weight), photo: p.photo?.split(",")[1] })), owner_name: v("#owner"), phone: v("#phone"), address: v("#addr"), visit_source: v("#src"),
-    health: v("#health"), behavior: v("#behavior"), requests: [`밥: ${v("#meal")}`, v("#req") && `부탁: ${v("#req")}`].filter(Boolean).join("\n"), consent: true, website: v("#website"),
+    health: v("#health"), behavior: v("#behavior"), services: picked(), requests: [`밥: ${v("#meal")}`, picked().length && v("#svcnote") && `목욕·미용: ${v("#svcnote")}`, v("#req") && `부탁: ${v("#req")}`].filter(Boolean).join("\n"), consent: true, website: v("#website"),
     vaccines: { hospital: v("#hosp") || ($("#novax").checked ? "안 했거나 잘 모름" : ""), ...Object.fromEntries($$("[data-vax]").map((x) => [x.dataset.vax, x.checked])) },
   };
   const btn = $("#save"); btn.disabled = true; btn.textContent = "보내는 중…";
