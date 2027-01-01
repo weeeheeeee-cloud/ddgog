@@ -303,10 +303,12 @@ function drawCustomers() {
         <button class="btn primary sm" id="ho-new">+ 신규 고객 등록</button>
       </div>
     </div>
+    ${requestBox()}
     <input id="ho-q" class="ho-search" type="search" placeholder="🔍 검색 — 강아지 이름 · 보호자 이름 · 전화번호 (초성도 돼요)" value="${esc(hs.q)}" autocomplete="off">
     <div id="ho-list"></div>`;
   $("#ho-new").addEventListener("click", () => openCustomerForm(null));
   $("#ho-import").addEventListener("click", openImport);
+  wireRequests(main);
   $("#ho-q").addEventListener("input", (e) => { hs.q = e.target.value; drawList(); });
   drawList();
 }
@@ -671,9 +673,15 @@ const reqNames = (r) => (r.pets || []).map((p) => p.name).join("/");
 const phoneMatches = (r) => hs.customers.filter((c) => c.phone && digits(c.phone).includes(digits(r.phone)));
 function requestBox() {
   const l = hs.requests;
-  return `<div class="ho-head"><b>${l.length ? `🏨 새 신청 ${l.length}건` : ""}</b><button class="btn ghost sm" data-applylink>🔗 신규 고객 신청 링크</button></div>
+  return `<div class="ho-todo-box"><b>📝 신규 고객 호텔링 신청</b><span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost sm" data-applyopen>페이지 보기</button><button class="btn primary sm" data-applylink>🔗 링크 보내기</button></span></div>
+    ${l.length ? `<div class="ho-head"><b>🏨 새 신청 ${l.length}건</b></div>` : ""}
     ${l.map((r) => `<button class="ho-bk" data-req="${r.id}"><span class="grow"><b>${esc(reqNames(r))}</b> <em class="ho-todo">확인 필요</em> <small class="muted">${esc(r.owner_name)} ${esc(r.phone)}</small>
       <br><small class="muted">${md(r.check_in)}${r.in_time ? ` ${r.in_time}` : ""} → ${md(r.check_out)}${r.out_time ? ` ${r.out_time}` : ""}${r.pickup ? " · 🚗픽업" : ""}${r.drop_off ? " · 🏠드랍" : ""}${svcText({ services: r.services }) ? ` · ${svcText({ services: r.services })}` : ""}</small></span></button>`).join("")}`;
+}
+function wireRequests(main) {
+  $$("[data-req]", main).forEach((b) => b.addEventListener("click", () => openRequest(hs.requests.find((r) => r.id === b.dataset.req))));
+  $("[data-applyopen]", main).addEventListener("click", () => window.open("stay.html", "_blank"));
+  $("[data-applylink]", main).addEventListener("click", () => openMsg(APPLY_TEXT(), "🔗 신규 고객 신청 링크", "카톡으로 보내 주세요. 보호자가 적으면 여기 ‘새 신청’으로 들어와요"));
 }
 async function openRequest(r) {
   if (!r) return;
@@ -970,8 +978,7 @@ function drawCalendar() {
     else { const d = new Date(Date.UTC(y, m - 1 + k, 1)); hs.month = d.toISOString().slice(0, 7); }
     hs.highlight = null; hs.sel = null; drawCalendar();
   }));
-  $$("[data-req]", main).forEach((b) => b.addEventListener("click", () => openRequest(hs.requests.find((r) => r.id === b.dataset.req))));
-  $("[data-applylink]", main)?.addEventListener("click", () => openMsg(APPLY_TEXT(), "🔗 신규 고객 신청 링크", "카톡으로 보내 주세요. 보호자가 적으면 여기 ‘새 신청’으로 들어와요"));
+  wireRequests(main);
   $(".ho-pay", main)?.addEventListener("toggle", (e) => { hs.payOpen = e.target.open; });
   $$("[data-st]", main).forEach((b) => b.addEventListener("click", () => openStatList(b.dataset.st, st[b.dataset.st])));
   $$("[data-bk]", main).forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openBooking(hs.bookings.find((x) => x.id === b.dataset.bk)); }));

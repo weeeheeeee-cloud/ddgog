@@ -6,7 +6,7 @@
 let C = null; // { sb, toast, signed, esc, dogs }
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const ks = { view: "members", q: "", showGone: false, stat: "soon", members: [], tickets: [], types: [], hotelDogIds: new Set(), pickupPhones: new Set() };
+const ks = { view: "members", q: "", showGone: false, stat: "soon", members: [], tickets: [], types: [], hotelDogIds: new Set(), pickupPhones: new Set(), requests: [] };
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const digits = (s) => String(s || "").replace(/\D/g, "");
@@ -70,14 +70,17 @@ function ticketCell(m) {
 }
 
 async function load() {
-  const [m, hp, pd, tt] = await Promise.all([
+  const [m, hp, pd, tt, rq] = await Promise.all([
     C.sb.from("kinder_members").select("*").order("name"),
     C.sb.from("hotel_pets").select("dog_id"),
     C.sb.from("pd_dogs").select("id, name, phone, dormant"),
     C.sb.from("kinder_ticket_types").select("*"),
+    C.sb.from("kinder_requests").select("*").eq("status", "new").order("created_at"),
   ]);
   if (m.error) throw m.error;
   ks.members = m.data || [];
+  if (rq.error) console.error(rq.error); // 신청 목록을 못 불러와도 회원 목록은 그대로 보여 줌
+  ks.requests = rq.data || [];
   ks.types = tt.data || [];
   ks.tickets = [];
   for (let from = 0; ; from += 1000) {
@@ -132,6 +135,7 @@ function drawMembers() {
         <button class="btn primary sm" id="kd-new">+ 신규 회원</button>
       </div>
     </div>
+    ${requestBox()}
     ${synced ? `<p class="kd-sync muted">다이얼독 명단 ${ago(synced)} 불러옴 · 메모는 불러와도 그대로 남아요</p>` : ""}
     ${bdays.length ? `<div class="kd-bday">🎂 오늘 생일: ${bdays.map((m) => `<button data-open="${m.id}">${esc(m.name)}</button>`).join(", ")}</div>` : ""}
     <div class="kd-tools">
@@ -141,6 +145,7 @@ function drawMembers() {
     <div id="kd-list"></div>
   </div>`;
   $("#kd-new", root).addEventListener("click", () => openForm(null));
+  wireRequests(root);
   $("#kd-sync", root).addEventListener("click", openSync);
   $("#kd-q", root).addEventListener("input", (e) => { ks.q = e.target.value; drawList(); });
   $("#kd-showgone", root)?.addEventListener("change", (e) => { ks.showGone = e.target.checked; drawList(); });
@@ -167,13 +172,14 @@ async function drawList() {
   if (!list.length) { box.innerHTML = `<p class="muted">‘${esc(ks.q)}’에 맞는 아이가 없어요.</p>`; return; }
   const refPaths = list.map((m) => dogOf(m)?.ref_path).filter(Boolean);
   const ref = await C.signed("refs", refPaths);
+  const pic = await C.signed(FORM_BUCKET, list.map((m) => m.photo));
   box.innerHTML = `<div class="ho-table kd-table">
     <div class="ho-tr ho-th"><span></span><span>강아지</span><span>보호자</span><span>전화번호</span><span>이용권</span><span>메모</span></div>
     ${list.map((m) => {
       const dog = dogOf(m);
       const memo = [m.notes, m.dd_memo].filter(Boolean).join(" · ");
       return `<button class="ho-tr ${live(m) ? "" : "gone"}" data-m="${m.id}">
-        <span>${dog?.ref_path ? `<img class="kd-av" src="${ref(dog.ref_path)}" alt="">` : `<i class="kd-av none">🐶</i>`}</span>
+        <span>${dog?.ref_path ? `<img class="kd-av" src="${ref(dog.ref_path)}" alt="">` : pic(m.photo) ? `<img class="kd-av" src="${esc(pic(m.photo))}" alt="">` : `<i class="kd-av none">🐶</i>`}</span>
         <span class="kd-name"><b>${esc(m.name)}${isBirthday(m.birthday) ? " 🎂" : ""}</b><small>${esc([m.breed, GENDER[m.gender]].filter(Boolean).join(" · "))}${goneText(m)}</small></span>
         <span>${esc(m.owner_name || "")}</span>
         <span class="ho-phone">${esc(m.phone || "")}</span>
@@ -202,7 +208,7 @@ async function openMember(id) {
   const dog = dogOf(m);
   const ref = await C.signed("refs", dog?.ref_path ? [dog.ref_path] : []);
   const { data: forms } = await C.sb.from("kinder_forms").select("*").eq("member_id", m.id).order("created_at");
-  const formUrl = await C.signed(FORM_BUCKET, (forms || []).map((f) => f.path));
+  const formUrl = await C.signed(FORM_BUCKET, [...(forms || []).map((f) => f.path), m.photo]);
   const row = (k, v) => (v ? `<div class="ho-kv"><span>${k}</span><b>${v}</b></div>` : "");
   const others = (m.owners || []).filter((o) => !o.main && (o.name || o.phone));
   const links = [
@@ -226,7 +232,7 @@ async function openMember(id) {
           ${!m.owner_name && !m.phone && !m.address ? `<p class="muted small">아직 없어요</p>` : ""}
         </section>
         <section><h3>강아지</h3>
-          <div class="ho-pet-card">${dog?.ref_path ? `<img src="${ref(dog.ref_path)}" alt="">` : ""}<div>
+          <div class="ho-pet-card">${formUrl(m.photo) ? `<a href="${esc(formUrl(m.photo))}" target="_blank" rel="noopener"><img src="${esc(formUrl(m.photo))}" alt="${esc(m.name)} 사진"></a>` : dog?.ref_path ? `<img src="${ref(dog.ref_path)}" alt="">` : ""}<div>
             <b>${esc(m.name)}</b><br><small class="muted">${[m.breed, GENDER[m.gender], NEUT[m.neutered], m.birthday ? `${ageOf(m.birthday)} (${m.birthday})` : "", m.weight ? `${m.weight}kg` : ""].filter(Boolean).map(esc).join(" · ") || "정보 없음"}</small></div></div>
         </section>
       </div>
@@ -265,8 +271,109 @@ async function openMember(id) {
     if (!await uiConfirm(`'${m.name}' 회원을 삭제할까요? 되돌릴 수 없어요.\n(사진함 명단은 그대로예요)`)) return;
     const { error } = await C.sb.from("kinder_members").delete().eq("id", m.id);
     if (error) { toast("삭제하지 못했어요"); return; }
-    if ((forms || []).length) await C.sb.storage.from(FORM_BUCKET).remove(forms.map((f) => f.path));
+    const files = [...(forms || []).map((f) => f.path), m.photo].filter(Boolean);
+    if (files.length) await C.sb.storage.from(FORM_BUCKET).remove(files);
     ks.members = ks.members.filter((x) => x.id !== m.id); close(); toast("삭제했어요"); draw();
+  });
+}
+
+/* ---------- 신규 등록 신청 ---------- */
+// 보호자가 kinder.html 에서 적으면 kinder_requests 에 쌓임 → 여기서 등록하면 아이마다 회원이 하나씩 생김
+const VAX = [["combo", "종합접종"], ["corona", "코로나장염"], ["kennel", "켄넬코프"], ["rabies", "광견병"], ["flu", "인플루엔자"], ["antibody", "항체검사"]];
+const APPLY_TEXT = () => `[댕겨올개] 유치원 등록 신청 링크예요 🐶\n요금을 보시고 아이 정보와 주 몇 회 다닐지 적어 주시면, 확인하고 연락드릴게요.\n${location.origin}${location.pathname.replace(/[^/]*$/, "")}kinder.html`;
+const reqNames = (r) => (r.pets || []).map((p) => p.name).join("/");
+const rideText = (r) => (r.pickup && r.drop_off ? "픽업·드랍 둘 다" : r.pickup ? "픽업만" : r.drop_off ? "드랍만" : "필요 없음");
+const vaxText = (r) => VAX.filter(([k]) => r.vaccines?.[k]).map(([, n]) => n).join(", ");
+const weekText = (r) => `주 ${r.weekly}회 (4주 ${r.weekly * 4}회)${r.days?.length ? ` · ${r.days.join("·")}` : ""}`;
+// 이미 회원인 아이 (전화번호와 이름이 모두 같을 때)
+const memberOf = (r, p) => ks.members.find((m) => nkey(m.name) === nkey(p.name) && [m.phone, ...(m.owners || []).map((o) => o.phone)].some((x) => digits(x) === digits(r.phone)));
+function requestBox() {
+  const l = ks.requests;
+  return `<div class="ho-todo-box"><b>📝 유치원 신규 등록 신청</b><span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost sm" data-applyopen>페이지 보기</button><button class="btn primary sm" data-applylink>🔗 링크 보내기</button></span></div>
+    ${l.length ? `<div class="ho-head"><b>🐶 새 신청 ${l.length}건</b></div>` : ""}
+    ${l.map((r) => `<button class="ho-bk" data-req="${r.id}"><span class="grow"><b>${esc(reqNames(r))}</b> <em class="ho-todo">확인 필요</em> <small class="muted">${esc(r.owner_name)} ${esc(r.phone)}</small>
+      <br><small class="muted">${esc(weekText(r))}${r.start_date ? ` · ${mdw(r.start_date)}부터` : ""}${r.pickup || r.drop_off ? ` · 🚗${rideText(r)}` : ""}</small></span></button>`).join("")}`;
+}
+function wireRequests(root) {
+  $$("[data-req]", root).forEach((b) => b.addEventListener("click", () => openRequest(ks.requests.find((r) => r.id === b.dataset.req))));
+  $("[data-applyopen]", root).addEventListener("click", () => window.open("kinder.html", "_blank"));
+  $("[data-applylink]", root).addEventListener("click", () => {
+    const { ov } = modal(`
+      <div class="rc-head"><div class="grow"><b>🔗 유치원 등록 신청 링크</b><small class="muted">카톡으로 보내 주세요. 보호자가 적으면 여기 ‘새 신청’으로 들어와요</small></div><button class="btn ghost sm" data-close>닫기</button></div>
+      <div class="rc-body"><textarea id="ap-t" rows="6" style="width:100%;font:inherit;line-height:1.55;padding:10px;border-radius:12px">${esc(APPLY_TEXT())}</textarea></div>
+      <div class="rc-foot"><button class="btn ghost sm" data-close>닫기</button><button class="btn primary sm" id="ap-copy">📋 복사하기</button></div>`);
+    $("#ap-copy", ov).addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText($("#ap-t", ov).value); toast("복사했어요. 카톡에 붙여 넣으세요"); }
+      catch { $("#ap-t", ov).select(); toast("길게 눌러 복사해 주세요"); }
+    });
+  });
+}
+async function openRequest(r) {
+  if (!r) return;
+  const pic = await C.signed(FORM_BUCKET, r.pets.map((p) => p.photo));
+  const row = (k, v) => (v ? `<div class="ho-kv"><span>${k}</span><b>${esc(v)}</b></div>` : "");
+  const old = r.pets.filter((p) => memberOf(r, p));
+  const { ov, close } = modal(`
+    <div class="rc-head"><div class="grow"><b class="ho-title">🐶 ${esc(reqNames(r))}</b><small class="muted">보호자가 직접 적은 유치원 등록 신청</small></div><button class="btn ghost sm" data-close>닫기</button></div>
+    <div class="rc-body">
+      <section><h3>유치원 이용</h3>${row("횟수", weekText(r))}${row("시작 희망", r.start_date ? mdw(r.start_date) : "미정")}${row("픽드랍", rideText(r))}</section>
+      <section><h3>강아지</h3>${r.pets.some((p) => pic(p.photo)) ? `<div class="ho-forms">${r.pets.filter((p) => pic(p.photo)).map((p) => `<a href="${esc(pic(p.photo))}" target="_blank" rel="noopener"><img src="${esc(pic(p.photo))}" alt="${esc(p.name)} 사진"></a>`).join("")}</div>` : ""}
+        ${r.pets.map((p) => row(esc(p.name), [p.breed, GENDER[p.sex], p.neutered === "yes" ? "중성화 완료" : p.neutered === "no" ? "중성화 안 함" : "", p.age, p.birthday && `생일 ${p.birthday}`, p.weight && `${p.weight}kg`].filter(Boolean).join(" · "))).join("")}</section>
+      <section><h3>보호자</h3>${row("이름", r.owner_name)}<div class="ho-kv"><span>전화</span><b><a href="tel:${digits(r.phone)}">${esc(r.phone)}</a></b></div>${row("주소", r.address)}${row("방문 경로", r.visit_source)}</section>
+      <section><h3>상담 내용</h3>${row("성격·행동", r.behavior)}${row("밥·간식", r.meal)}${row("건강·약", r.health)}${row("부탁", r.requests)}${row("접종", vaxText(r) || "표시한 것 없음")}${row("병원·시기", r.vaccines?.hospital)}</section>
+      ${old.length ? `<p class="ho-todo-box">${esc(old.map((p) => p.name).join(", "))}: 이미 유치원 회원이에요. 새로 만들지 않고, 이번에 적은 내용만 우리 메모에 더해요.</p>` : ""}
+    </div>
+    <div class="rc-foot"><button class="btn ghost sm danger" id="rq-no">받지 않기</button><span class="grow"></span><button class="btn ghost sm" data-close>나중에</button><button class="btn primary sm" id="rq-ok">회원으로 등록</button></div>`, "wide");
+  // 두 사람이 동시에 눌러도 한 번만 처리되게, 아직 '새 신청'일 때만 내 것으로 바꿈
+  const claim = async (status) => {
+    const { data, error } = await C.sb.from("kinder_requests").update({ status, handled_at: new Date().toISOString() }).eq("id", r.id).eq("status", "new").select("id");
+    if (error) throw error;
+    return data.length > 0;
+  };
+  const again = async () => { await load(); draw(); };
+  const gone = async () => { close(); toast("다른 선생님이 이미 처리했어요"); await again(); };
+  $("#rq-no", ov).addEventListener("click", async () => {
+    if (!await uiConfirm(`${reqNames(r)} 신청을 받지 않을까요?\n목록에서 빠져요. 보호자에게는 따로 연락해 주세요.`)) return;
+    try { if (!await claim("declined")) return gone(); close(); toast("신청을 목록에서 뺐어요"); await again(); }
+    catch (e) { console.error(e); toast("처리하지 못했어요"); }
+  });
+  $("#rq-ok", ov).addEventListener("click", async () => {
+    const btn = $("#rq-ok", ov); btn.disabled = true; btn.textContent = "등록 중…";
+    let claimed = false;
+    const added = [], changed = []; // 실패하면 되돌릴 것
+    try {
+      claimed = await claim("done");
+      if (!claimed) return gone();
+      for (const p of r.pets) {
+        const note = ["[보호자가 온라인으로 신청]", `이용: ${weekText(r)}`, r.start_date && `시작 희망: ${r.start_date}`, `픽드랍: ${rideText(r)}`, p.age && !p.birthday && `나이: ${p.age}`,
+          r.behavior && `성격·행동: ${r.behavior}`, r.meal && `밥·간식: ${r.meal}`, r.health && `건강: ${r.health}`, `접종: ${vaxText(r) || "표시한 것 없음"}`,
+          r.vaccines?.hospital && `접종병원: ${r.vaccines.hospital}`, r.requests && `부탁: ${r.requests}`, r.visit_source && `방문 경로: ${r.visit_source}`].filter(Boolean).join("\n");
+        const now = new Date().toISOString(), m = memberOf(r, p);
+        if (m) {
+          const { error } = await C.sb.from("kinder_members").update({ notes: [m.notes, note].filter(Boolean).join("\n\n"), photo: m.photo || p.photo || null, updated_at: now }).eq("id", m.id);
+          if (error) throw error;
+          changed.push(m); continue;
+        }
+        const same = C.dogs.filter((d) => !d.auto && d.name.trim() === p.name); // 사진함 명단에 같은 이름이 하나뿐이면 연결 (직접 등록과 같은 방식)
+        const { data, error } = await C.sb.from("kinder_members").insert({
+          name: p.name, breed: p.breed, gender: p.sex, neutered: p.neutered === "yes" ? "neutered" : p.neutered === "no" ? "unneutered" : null, birthday: p.birthday || null, weight: p.weight,
+          owner_name: r.owner_name, phone: r.phone, address: r.address, notes: note, photo: p.photo || null, updated_at: now, ...(same.length === 1 ? { dog_id: same[0].id } : {}),
+        }).select("id").single();
+        if (error) throw error;
+        added.push(data.id);
+      }
+    } catch (e) {
+      console.error(e);
+      if (added.length) await C.sb.from("kinder_members").delete().in("id", added);
+      for (const m of changed) await C.sb.from("kinder_members").update({ notes: m.notes, photo: m.photo || null }).eq("id", m.id);
+      if (claimed) await C.sb.from("kinder_requests").update({ status: "new", handled_at: null }).eq("id", r.id);
+      toast("등록하지 못했어요. 다시 눌러 주세요", 4000);
+      btn.disabled = false; btn.textContent = "회원으로 등록";
+      return;
+    }
+    close(); toast(added.length ? "유치원 회원으로 등록했어요" : "우리 메모에 더했어요", 4000);
+    await again();
+    openMember(added[0] || changed[0]?.id);
   });
 }
 
