@@ -34,6 +34,8 @@
   .sheet { background:var(--cream); border-radius:30px 30px 0 0; margin:-34px auto 0; max-width:520px; min-height:62vh; padding:22px 18px calc(30px + env(safe-area-inset-bottom)); }
   h2 { font-size:18px; font-weight:900; margin:34px 4px 12px; color:var(--navy); }
   h2:first-child { margin-top:4px; }
+  h2 small { font-size:14px; font-weight:600; color:var(--muted); margin-left:4px; }
+  .chk .wide { grid-column:1 / -1; }
   .f { display:block; margin:0 0 14px; }
   .f > span { display:block; font-size:14px; font-weight:700; margin:0 4px 6px; }
   .f > span i { font-style:normal; font-weight:600; color:var(--muted); margin-left:4px; }
@@ -41,7 +43,7 @@
   select.in { background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23626877' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 16px center; padding-right:34px; }
   textarea.in { min-height:84px; resize:vertical; display:block; }
   .in::placeholder { color:#8b8880; }
-  .in.bad, .seg.bad, .agree.bad { box-shadow:0 0 0 2px var(--bad); }
+  .in.bad, .seg.bad, .agree.bad, .chk.bad { box-shadow:0 0 0 2px var(--bad); }
   .two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0 10px; }
 
   .pet { background:#e6e1d6; border-radius:22px; padding:16px 14px 4px; margin-bottom:10px; }
@@ -54,6 +56,7 @@
 
   .nights { background:#fff4c2; color:#4a3b00; border-radius:14px; padding:12px 14px; font-weight:800; margin:0 0 14px; }
   .chk { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin-bottom:14px; }
+  .chk.bad { border-radius:16px; }
   .chk label, .agree { display:flex; align-items:center; gap:10px; background:#fff; border-radius:16px; min-height:50px; padding:10px 14px; font-weight:700; font-size:15px; cursor:pointer; }
   input[type=checkbox] { width:22px; height:22px; accent-color:var(--navy); flex:none; margin:0; }
   .priv { background:#fff; border-radius:16px; padding:14px 16px; font-size:14px; line-height:1.6; color:#414857; margin-bottom:8px; }
@@ -80,19 +83,23 @@
 
 <main class="sheet">
   <form id="form" novalidate>
-    <h2>강아지</h2>
+    <h2>보호자 정보</h2>
+    <label class="f"><span>이름</span><input class="in" id="owner" autocomplete="name" maxlength="30" required></label>
+    <label class="f"><span>전화번호</span><input class="in" id="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="010-1234-5678" required></label>
+    <label class="f"><span>주소</span><input class="in" id="addr" autocomplete="street-address" maxlength="150" required></label>
+
+    <h2>아이 정보</h2>
     <div id="pets"></div>
     <button type="button" class="add" id="addpet">+ 아이 추가</button>
 
-    <h2>아이에 대해 알려 주세요</h2>
-    <label class="f"><span>건강 · 특이 사항<i>선택</i></span><textarea class="in" id="health" maxlength="1000" placeholder="먹는 약, 알레르기, 수술한 적 등"></textarea></label>
-    <label class="f"><span>행동 특이 사항<i>선택</i></span><textarea class="in" id="behavior" maxlength="1000" placeholder="입질, 짖음, 분리불안, 다른 강아지와의 사이 등"></textarea></label>
-    <label class="f"><span>부탁하실 말씀<i>선택</i></span><textarea class="in" id="req" maxlength="1000" placeholder="밥 시간과 양, 산책 등"></textarea></label>
-
-    <h2>예방접종</h2>
+    <h2>예방접종 <small>한 것을 모두 골라 주세요</small></h2>
     <div class="chk" id="vax"></div>
     <label class="f"><span>접종한 병원 · 시기<i>선택</i></span><input class="in" id="hosp" maxlength="100" placeholder="예: 행복동물병원, 2026년 10월"></label>
 
+    <h2>성격과 밥</h2>
+    <label class="f"><span>성격 · 행동 특이 사항<i>있으면 적어 주세요</i></span><textarea class="in" id="behavior" maxlength="1000" placeholder="입질, 짖음, 분리불안, 다른 강아지와의 사이 등"></textarea></label>
+    <label class="f"><span>밥은 어떻게 먹나요?</span><textarea class="in" id="meal" maxlength="400" placeholder="예: 아침 8시, 저녁 6시에 사료 반 컵씩. 간식은 괜찮아요" required></textarea></label>
+    <label class="f"><span>건강 · 먹는 약<i>있으면 적어 주세요</i></span><textarea class="in" id="health" maxlength="1000" placeholder="먹는 약, 알레르기, 수술한 적 등"></textarea></label>
     <h2>호텔링 날짜</h2>
     <div class="two">
       <label class="f"><span>맡기는 날</span><input class="in" type="date" id="ci" required></label>
@@ -106,10 +113,7 @@
       <label><input type="checkbox" id="drop">드랍 원해요</label>
     </div>
 
-    <h2>보호자</h2>
-    <label class="f"><span>이름</span><input class="in" id="owner" autocomplete="name" maxlength="30" required></label>
-    <label class="f"><span>전화번호</span><input class="in" id="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="010-1234-5678" required></label>
-    <label class="f"><span>주소<i>선택 · 픽업이나 드랍을 원하시면 꼭</i></span><input class="in" id="addr" autocomplete="street-address" maxlength="150"></label>
+    <label class="f"><span>부탁하실 말씀<i>선택</i></span><textarea class="in" id="req" maxlength="500"></textarea></label>
     <label class="f"><span>어떻게 알고 오셨나요?<i>선택</i></span><select class="in" id="src">
       <option value="">골라 주세요</option><option>네이버 검색</option><option>인스타그램</option><option>지인 소개</option><option>차량 보고</option><option>집 근처</option><option>기타</option></select></label>
 
@@ -155,15 +159,15 @@ for (const d of [ci, co]) d.addEventListener("click", () => { try { d.showPicker
 
 /* ---------- 강아지 ---------- */
 const pets = [{}];
-const seg = (k, label, opts, v) => `<div class="f"><span>${label}<i>선택</i></span><div class="seg" role="group" aria-label="${label}">${opts.map(([x, n]) => `<button type="button" data-seg="${k}" data-v="${x}" aria-pressed="${v === x}">${n}</button>`).join("")}</div></div>`;
+const seg = (k, label, opts, v) => `<div class="f"><span>${label}</span><div class="seg" role="group" aria-label="${label}">${opts.map(([x, n]) => `<button type="button" data-seg="${k}" data-v="${x}" aria-pressed="${v === x}">${n}</button>`).join("")}</div></div>`;
 function drawPets() {
   $("#pets").innerHTML = pets.map((p, i) => `<div class="pet" data-i="${i}">
-    <div class="pet-h"><span>${pets.length > 1 ? `${i + 1}번째 아이` : "아이 정보"}</span>${pets.length > 1 ? `<button type="button" data-rm>빼기</button>` : ""}</div>
+    <div class="pet-h"><span>${pets.length > 1 ? `${i + 1}번째 아이` : "우리 아이"}</span>${pets.length > 1 ? `<button type="button" data-rm>빼기</button>` : ""}</div>
     <div class="two">
       <label class="f"><span>이름</span><input class="in" data-f="name" maxlength="20" value="${esc(p.name)}"></label>
       <label class="f"><span>견종</span><input class="in" data-f="breed" maxlength="30" placeholder="예: 말티푸" value="${esc(p.breed)}"></label>
+      <label class="f"><span>나이</span><input class="in" data-f="age" maxlength="20" placeholder="예: 3살" value="${esc(p.age)}"></label>
       <label class="f"><span>몸무게 (kg)</span><input class="in" data-f="weight" inputmode="decimal" maxlength="10" placeholder="예: 4.5" value="${esc(p.weight)}"></label>
-      <label class="f"><span>나이<i>선택</i></span><input class="in" data-f="age" maxlength="20" placeholder="예: 3살" value="${esc(p.age)}"></label>
       ${seg("sex", "성별", [["M", "남아"], ["F", "여아"]], p.sex)}
       ${seg("neutered", "중성화", [["yes", "했어요"], ["no", "안 했어요"]], p.neutered)}
     </div></div>`).join("");
@@ -172,7 +176,7 @@ function drawPets() {
     const p = pets[+el.dataset.i];
     $$("[data-f]", el).forEach((x) => x.addEventListener("input", () => { p[x.dataset.f] = x.value; }));
     $$("[data-seg]", el).forEach((x) => x.addEventListener("click", () => {
-      const k = x.dataset.seg; p[k] = p[k] === x.dataset.v ? undefined : x.dataset.v;
+      const k = x.dataset.seg; p[k] = x.dataset.v; x.parentElement.classList.remove("bad");
       $$(`[data-seg="${k}"]`, el).forEach((y) => y.setAttribute("aria-pressed", String(y.dataset.v === p[k])));
     }));
     $("[data-rm]", el)?.addEventListener("click", () => { pets.splice(+el.dataset.i, 1); drawPets(); });
@@ -181,7 +185,11 @@ function drawPets() {
 drawPets();
 $("#addpet").addEventListener("click", () => { pets.push({}); drawPets(); $(".pet:last-child [data-f=name]").focus(); });
 
-$("#vax").innerHTML = VAX.map(([k, n]) => `<label><input type="checkbox" data-vax="${k}">${n}</label>`).join("");
+$("#vax").innerHTML = VAX.map(([k, n]) => `<label><input type="checkbox" data-vax="${k}">${n}</label>`).join("") + `<label class="wide"><input type="checkbox" id="novax">안 했거나 잘 모르겠어요</label>`;
+$("#vax").addEventListener("change", (e) => {
+  if (e.target.id === "novax") { if (e.target.checked) $$("[data-vax]").forEach((x) => { x.checked = false; }); }
+  else if (e.target.checked) $("#novax").checked = false;
+});
 $("#phone").addEventListener("input", (e) => { e.target.value = fmtPhone(e.target.value); });
 $("#form").addEventListener("input", (e) => e.target.closest(".bad")?.classList.remove("bad"));
 $("#form").addEventListener("change", (e) => e.target.closest(".bad")?.classList.remove("bad"));
@@ -195,26 +203,31 @@ $("#form").addEventListener("submit", async (e) => {
   const v = (s) => $(s).value.trim();
   // 한글 입력 중 바로 눌러도 마지막 글자까지 반영
   $$(".pet").forEach((el) => $$("[data-f]", el).forEach((x) => { pets[+el.dataset.i][x.dataset.f] = x.value.trim(); }));
+  if (!v("#owner")) return miss($("#owner"), "보호자 이름을 적어 주세요.");
+  if (!/^01\d{8,9}$/.test(v("#phone").replace(/\D/g, ""))) return miss($("#phone"), "전화번호를 정확히 적어 주세요. (예: 010-1234-5678)");
+  if (!v("#addr")) return miss($("#addr"), "주소를 적어 주세요.");
   for (const el of $$(".pet")) {
     const p = pets[+el.dataset.i], at = (k) => $(`[data-f=${k}]`, el), who = p.name || "강아지";
     if (!p.name) return miss(at("name"), "강아지 이름을 적어 주세요.");
     if (!p.breed) return miss(at("breed"), `${who} 견종을 적어 주세요.`);
+    if (!p.age) return miss(at("age"), `${who} 나이를 적어 주세요. (예: 3살)`);
     if (kgOf(p.weight) === null) return miss(at("weight"), `${who} 몸무게를 숫자로 적어 주세요. (예: 4.5)`);
+    if (!p.sex) return miss($("[data-seg=sex]", el).parentElement, `${who} 성별을 골라 주세요.`);
+    if (!p.neutered) return miss($("[data-seg=neutered]", el).parentElement, `${who} 중성화 여부를 골라 주세요.`);
   }
+  if (!$("#novax").checked && !$$("[data-vax]").some((x) => x.checked)) return miss($("#vax"), "한 접종을 골라 주세요. 없으면 맨 아래 칸을 눌러 주세요.");
+  if (!v("#meal")) return miss($("#meal"), "밥을 어떻게 먹는지 적어 주세요.");
   if (!ci.value) return miss(ci, "맡기는 날을 골라 주세요.");
   if (ci.value < today) return miss(ci, "맡기는 날이 이미 지났어요. 다시 골라 주세요.");
   if (!co.value) return miss(co, "데려가는 날을 골라 주세요.");
   if (co.value <= ci.value) return miss(co, "데려가는 날은 맡기는 날 다음 날부터 고를 수 있어요.");
-  if (!v("#owner")) return miss($("#owner"), "보호자 이름을 적어 주세요.");
-  if (!/^01\d{8,9}$/.test(v("#phone").replace(/\D/g, ""))) return miss($("#phone"), "전화번호를 정확히 적어 주세요. (예: 010-1234-5678)");
-  if (($("#pickup").checked || $("#drop").checked) && !v("#addr")) return miss($("#addr"), "픽업이나 드랍을 원하시면 주소를 적어 주세요.");
   if (!$("#agree").checked) return miss($("#agree-l"), "개인정보 수집·이용에 동의해 주세요.");
 
   const body = {
     check_in: ci.value, in_time: v("#ct"), check_out: co.value, out_time: v("#ot"), pickup: $("#pickup").checked, drop_off: $("#drop").checked,
     pets: pets.map((p) => ({ ...p, weight: kgOf(p.weight) })), owner_name: v("#owner"), phone: v("#phone"), address: v("#addr"), visit_source: v("#src"),
-    health: v("#health"), behavior: v("#behavior"), requests: v("#req"), consent: true, website: v("#website"),
-    vaccines: { hospital: v("#hosp"), ...Object.fromEntries($$("[data-vax]").map((x) => [x.dataset.vax, x.checked])) },
+    health: v("#health"), behavior: v("#behavior"), requests: [`밥: ${v("#meal")}`, v("#req") && `부탁: ${v("#req")}`].filter(Boolean).join("\n"), consent: true, website: v("#website"),
+    vaccines: { hospital: v("#hosp") || ($("#novax").checked ? "안 했거나 잘 모름" : ""), ...Object.fromEntries($$("[data-vax]").map((x) => [x.dataset.vax, x.checked])) },
   };
   const btn = $("#save"); btn.disabled = true; btn.textContent = "보내는 중…";
   try {
