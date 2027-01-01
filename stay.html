@@ -80,7 +80,20 @@
 
 <main class="sheet">
   <form id="form" novalidate>
-    <h2>언제 맡기시나요?</h2>
+    <h2>강아지</h2>
+    <div id="pets"></div>
+    <button type="button" class="add" id="addpet">+ 아이 추가</button>
+
+    <h2>아이에 대해 알려 주세요</h2>
+    <label class="f"><span>건강 · 특이 사항<i>선택</i></span><textarea class="in" id="health" maxlength="1000" placeholder="먹는 약, 알레르기, 수술한 적 등"></textarea></label>
+    <label class="f"><span>행동 특이 사항<i>선택</i></span><textarea class="in" id="behavior" maxlength="1000" placeholder="입질, 짖음, 분리불안, 다른 강아지와의 사이 등"></textarea></label>
+    <label class="f"><span>부탁하실 말씀<i>선택</i></span><textarea class="in" id="req" maxlength="1000" placeholder="밥 시간과 양, 산책 등"></textarea></label>
+
+    <h2>예방접종</h2>
+    <div class="chk" id="vax"></div>
+    <label class="f"><span>접종한 병원 · 시기<i>선택</i></span><input class="in" id="hosp" maxlength="100" placeholder="예: 행복동물병원, 2026년 10월"></label>
+
+    <h2>호텔링 날짜</h2>
     <div class="two">
       <label class="f"><span>맡기는 날</span><input class="in" type="date" id="ci" required></label>
       <label class="f"><span>희망 시간<i>선택</i></span><select class="in" id="ct"></select></label>
@@ -93,25 +106,12 @@
       <label><input type="checkbox" id="drop">드랍 원해요</label>
     </div>
 
-    <h2>강아지</h2>
-    <div id="pets"></div>
-    <button type="button" class="add" id="addpet">+ 아이 추가</button>
-
     <h2>보호자</h2>
     <label class="f"><span>이름</span><input class="in" id="owner" autocomplete="name" maxlength="30" required></label>
     <label class="f"><span>전화번호</span><input class="in" id="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="010-1234-5678" required></label>
     <label class="f"><span>주소<i>선택 · 픽업이나 드랍을 원하시면 꼭</i></span><input class="in" id="addr" autocomplete="street-address" maxlength="150"></label>
     <label class="f"><span>어떻게 알고 오셨나요?<i>선택</i></span><select class="in" id="src">
       <option value="">골라 주세요</option><option>네이버 검색</option><option>인스타그램</option><option>지인 소개</option><option>차량 보고</option><option>집 근처</option><option>기타</option></select></label>
-
-    <h2>아이에 대해 알려 주세요</h2>
-    <label class="f"><span>건강 · 특이 사항<i>선택</i></span><textarea class="in" id="health" maxlength="1000" placeholder="먹는 약, 알레르기, 수술한 적 등"></textarea></label>
-    <label class="f"><span>행동 특이 사항<i>선택</i></span><textarea class="in" id="behavior" maxlength="1000" placeholder="입질, 짖음, 분리불안, 다른 강아지와의 사이 등"></textarea></label>
-    <label class="f"><span>부탁하실 말씀<i>선택</i></span><textarea class="in" id="req" maxlength="1000" placeholder="밥 시간과 양, 산책 등"></textarea></label>
-
-    <h2>예방접종</h2>
-    <div class="chk" id="vax"></div>
-    <label class="f"><span>접종한 병원 · 시기<i>선택</i></span><input class="in" id="hosp" maxlength="100" placeholder="예: 행복동물병원, 2026년 10월"></label>
 
     <h2>개인정보 동의</h2>
     <div class="priv"><b>모으는 정보</b> 보호자 이름, 전화번호, 주소, 아이 정보<br><b>쓰는 곳</b> 호텔링 상담과 예약, 아이 돌봄, 픽업·드랍<br><b>보관 기간</b> 마지막 이용일부터 3년 (지워 달라고 하시면 바로 지워요)<br>동의하지 않으실 수 있지만, 그러면 온라인 신청은 어려워요.</div>
@@ -195,16 +195,16 @@ $("#form").addEventListener("submit", async (e) => {
   const v = (s) => $(s).value.trim();
   // 한글 입력 중 바로 눌러도 마지막 글자까지 반영
   $$(".pet").forEach((el) => $$("[data-f]", el).forEach((x) => { pets[+el.dataset.i][x.dataset.f] = x.value.trim(); }));
-  if (!ci.value) return miss(ci, "맡기는 날을 골라 주세요.");
-  if (ci.value < today) return miss(ci, "맡기는 날이 이미 지났어요. 다시 골라 주세요.");
-  if (!co.value) return miss(co, "데려가는 날을 골라 주세요.");
-  if (co.value <= ci.value) return miss(co, "데려가는 날은 맡기는 날 다음 날부터 고를 수 있어요.");
   for (const el of $$(".pet")) {
     const p = pets[+el.dataset.i], at = (k) => $(`[data-f=${k}]`, el), who = p.name || "강아지";
     if (!p.name) return miss(at("name"), "강아지 이름을 적어 주세요.");
     if (!p.breed) return miss(at("breed"), `${who} 견종을 적어 주세요.`);
     if (kgOf(p.weight) === null) return miss(at("weight"), `${who} 몸무게를 숫자로 적어 주세요. (예: 4.5)`);
   }
+  if (!ci.value) return miss(ci, "맡기는 날을 골라 주세요.");
+  if (ci.value < today) return miss(ci, "맡기는 날이 이미 지났어요. 다시 골라 주세요.");
+  if (!co.value) return miss(co, "데려가는 날을 골라 주세요.");
+  if (co.value <= ci.value) return miss(co, "데려가는 날은 맡기는 날 다음 날부터 고를 수 있어요.");
   if (!v("#owner")) return miss($("#owner"), "보호자 이름을 적어 주세요.");
   if (!/^01\d{8,9}$/.test(v("#phone").replace(/\D/g, ""))) return miss($("#phone"), "전화번호를 정확히 적어 주세요. (예: 010-1234-5678)");
   if (($("#pickup").checked || $("#drop").checked) && !v("#addr")) return miss($("#addr"), "픽업이나 드랍을 원하시면 주소를 적어 주세요.");
