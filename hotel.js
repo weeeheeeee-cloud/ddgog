@@ -361,6 +361,7 @@ async function openCustomer(id) {
   const { data: forms } = await C.sb.from("hotel_forms").select("*").eq("customer_id", id).order("created_at");
   const formUrl = await C.signed("hotel-forms", (forms || []).map((f) => f.path));
   const ref = await C.signed("refs", pets.map((p) => C.dogs.find((d) => d.id === p.dog_id)?.ref_path).filter(Boolean));
+  const pic = await C.signed("hotel-forms", pets.map((p) => p.photo));
   const v = c.vaccines || {};
   const row = (k, val) => val ? `<div class="ho-kv"><span>${k}</span><b>${val}</b></div>` : "";
   const bRow = (b) => `<button class="ho-bk ${b.status}" data-bk="${b.id}">
@@ -384,7 +385,7 @@ async function openCustomer(id) {
         <section><h3>강아지 ${pets.length > 1 ? `<small class="muted">${pets.length}마리</small>` : ""}</h3>
           ${pets.map((p) => {
             const dog = C.dogs.find((d) => d.id === p.dog_id);
-            return `<div class="ho-pet-card">${dog?.ref_path ? `<img src="${ref(dog.ref_path)}" alt="">` : ""}<div>
+            return `<div class="ho-pet-card">${pic(p.photo) ? `<a href="${esc(pic(p.photo))}" target="_blank" rel="noopener"><img src="${esc(pic(p.photo))}" alt="${esc(p.name)} 사진"></a>` : dog?.ref_path ? `<img src="${ref(dog.ref_path)}" alt="">` : ""}<div>
               <b>${esc(p.name)}</b>${isDup(p) ? ` <small class="ho-dup ${p.breed ? "" : "need"}">동명 · ${esc(p.breed || "견종을 적어 주세요")}</small>` : ""}${dog ? ` <small class="hk-link">명단 연결</small>` : ""}
               <br><small class="muted">${[p.breed, p.sex === "M" ? "남아" : p.sex === "F" ? "여아" : "", p.neutered === "yes" ? "중성화 완료" : p.neutered === "no" ? "중성화 미완료" : "", p.age, p.weight ? p.weight + "kg" : ""].filter(Boolean).map(esc).join(" · ") || "정보 없음"}</small></div></div>`;
           }).join("")}
@@ -410,7 +411,8 @@ async function openCustomer(id) {
   $("[data-book]", ov).addEventListener("click", () => { close(); openBooking(null, { customer: c }); });
   $("[data-del]", ov).addEventListener("click", async () => {
     if (!await uiConfirm(`'${custLabel(c)}' 고객을 삭제할까요?\n예약 ${bs.length}건과 상담지 사진도 함께 지워져요. 되돌릴 수 없어요.\n(사진 분류 명단은 그대로예요)`)) return;
-    if ((forms || []).length) await C.sb.storage.from("hotel-forms").remove(forms.map((f) => f.path));
+    const files = [...(forms || []).map((f) => f.path), ...pets.map((p) => p.photo).filter(Boolean)];
+    if (files.length) await C.sb.storage.from("hotel-forms").remove(files);
     const { error } = await C.sb.from("hotel_customers").delete().eq("id", c.id);
     if (error) { toast("삭제하지 못했어요"); return; }
     close(); toast("고객을 삭제했어요"); refresh();
@@ -673,8 +675,9 @@ function requestBox() {
     ${l.map((r) => `<button class="ho-bk" data-req="${r.id}"><span class="grow"><b>${esc(reqNames(r))}</b> <em class="ho-todo">확인 필요</em> <small class="muted">${esc(r.owner_name)} ${esc(r.phone)}</small>
       <br><small class="muted">${md(r.check_in)}${r.in_time ? ` ${r.in_time}` : ""} → ${md(r.check_out)}${r.out_time ? ` ${r.out_time}` : ""}${r.pickup ? " · 🚗픽업" : ""}${r.drop_off ? " · 🏠드랍" : ""}</small></span></button>`).join("")}`;
 }
-function openRequest(r) {
+async function openRequest(r) {
   if (!r) return;
+  const pic = await C.signed("hotel-forms", r.pets.map((p) => p.photo));
   const row = (k, val) => (val ? `<div class="ho-kv"><span>${k}</span><b>${esc(val)}</b></div>` : "");
   const same = phoneMatches(r), v = r.vaccines || {};
   const nights = nightsOf(r.check_in, r.check_out);
@@ -686,7 +689,7 @@ function openRequest(r) {
         ${row("입실", `${md(r.check_in)} ${r.in_time || "시간 미정"}`)}${row("퇴실", `${md(r.check_out)} ${r.out_time || "시간 미정"}`)}${row("숙박", `${nights.length}박`)}
         ${row("픽드랍", [r.pickup ? "픽업" : "", r.drop_off ? "드랍" : ""].filter(Boolean).join(" · "))}
         ${row("그 기간", busy ? `이미 하룻밤 최대 ${busy}마리 예약` : "다른 예약 없음")}</section>
-      <section><h3>강아지</h3>${r.pets.map((p) => row(p.name, [p.breed, p.sex === "M" ? "남아" : p.sex === "F" ? "여아" : "", p.neutered === "yes" ? "중성화 완료" : p.neutered === "no" ? "중성화 안 함" : "", p.age, p.weight ? `${p.weight}kg` : ""].filter(Boolean).join(" · "))).join("")}</section>
+      <section><h3>강아지</h3>${r.pets.some((p) => pic(p.photo)) ? `<div class="ho-forms">${r.pets.filter((p) => pic(p.photo)).map((p) => `<a href="${esc(pic(p.photo))}" target="_blank" rel="noopener"><img src="${esc(pic(p.photo))}" alt="${esc(p.name)} 사진"></a>`).join("")}</div>` : ""}${r.pets.map((p) => row(p.name, [p.breed, p.sex === "M" ? "남아" : p.sex === "F" ? "여아" : "", p.neutered === "yes" ? "중성화 완료" : p.neutered === "no" ? "중성화 안 함" : "", p.age, p.weight ? `${p.weight}kg` : ""].filter(Boolean).join(" · "))).join("")}</section>
       <section><h3>보호자</h3>${row("이름", r.owner_name)}<div class="ho-kv"><span>전화</span><b><a href="tel:${digits(r.phone)}">${esc(r.phone)}</a></b></div>${row("주소", r.address)}${row("방문 경로", r.visit_source)}</section>
       ${r.health || r.behavior || r.requests ? `<section><h3>상담 내용</h3>${row("건강·특이", r.health)}${row("행동 특이", r.behavior)}${row("요청 사항", r.requests)}</section>` : ""}
       <section><h3>예방접종</h3>${row("접종", VAX.filter(([k]) => v[k]).map(([, n]) => n).join(", ") || "표시한 것 없음")}${row("병원·시기", v.hospital)}</section>
@@ -708,7 +711,7 @@ function openRequest(r) {
   $("#rq-ok", ov).addEventListener("click", async () => {
     const btn = $("#rq-ok", ov); btn.disabled = true; btn.textContent = "등록 중…";
     let claimed = false, newCust = null, bookingId = null;
-    const addedPets = [];
+    const addedPets = [], newPics = []; // newPics: 사진이 없던 기존 아이에게 넣을 사진
     const must = ({ data, error }) => { if (error) throw error; return data; };
     try {
       claimed = await claim("done");
@@ -726,8 +729,8 @@ function openRequest(r) {
       const have = old ? petsOf(old.id) : [], names = [];
       for (const [i, p] of r.pets.entries()) {
         const hit = have.find((x) => nkey(x.name) === nkey(p.name));
-        if (hit) { names.push(hit.name); continue; }
-        const np = must(await C.sb.from("hotel_pets").insert({ customer_id: cust.id, name: p.name, breed: p.breed, sex: p.sex, neutered: p.neutered, age: p.age, weight: p.weight, sort: have.length + i }).select("id").single());
+        if (hit) { names.push(hit.name); if (p.photo && !hit.photo) newPics.push([hit.id, p.photo]); continue; }
+        const np = must(await C.sb.from("hotel_pets").insert({ customer_id: cust.id, name: p.name, breed: p.breed, sex: p.sex, neutered: p.neutered, age: p.age, weight: p.weight, photo: p.photo || null, sort: have.length + i }).select("id").single());
         addedPets.push(np.id); names.push(p.name);
       }
       const b = { customer_id: cust.id, kind: cust.kind, label: names.join("/"), check_in: r.check_in, in_time: r.in_time, check_out: r.check_out, out_time: r.out_time,
@@ -738,6 +741,7 @@ function openRequest(r) {
       bookingId = must(await C.sb.from("hotel_bookings").insert(b).select("id").single()).id;
       const link = await C.sb.from("hotel_requests").update({ customer_id: cust.id, booking_id: bookingId }).eq("id", r.id);
       if (link.error) console.error(link.error);
+      for (const [id, photo] of newPics) { const u = await C.sb.from("hotel_pets").update({ photo }).eq("id", id); if (u.error) console.error(u.error); }
     } catch (e) {
       // 중간에 실패하면 등록하던 것을 지우고 신청을 다시 '새 신청'으로 돌려놓음
       console.error(e);
