@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#003B89">
+<meta name="referrer" content="same-origin">
+<meta name="robots" content="noindex">
+<title>댕겨올개 호텔링 신청</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="댕겨올개 호텔링 신청">
+<meta property="og:description" content="처음 오시는 보호자님, 아이 정보와 맡기실 날짜를 적어 주세요 🏨">
+<meta property="og:image" content="https://weeeheeeee-cloud.github.io/ddgog/logo-512.png">
+<link rel="icon" type="image/png" href="logo-180.png">
+<link rel="apple-touch-icon" href="logo-180.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+  :root { --navy:#003B89; --yellow:#FCCC00; --cream:#f0ede6; --ink:#0f1b2d; --muted:#626877; --bad:#b91c1c; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; }
+  body { font-family:Pretendard, -apple-system, "Apple SD Gothic Neo", sans-serif; background:var(--navy); color:var(--ink);
+         -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent; min-height:100vh; overflow-x:clip; }
+  button, input, textarea, select { font:inherit; color:inherit; }
+  input, textarea, select { font-size:16px !important; max-width:100%; min-width:0; }
+  :focus-visible { outline:3px solid #6aa5ff; outline-offset:2px; }
+  .hidden { display:none !important; }
+
+  .hero { color:var(--cream); padding:calc(26px + env(safe-area-inset-top)) 24px 62px; max-width:520px; margin:0 auto; }
+  .logo { width:64px; height:64px; border-radius:18px; display:block; }
+  .hero h1 { font-weight:900; font-size:32px; line-height:1.2; letter-spacing:-.02em; margin:22px 0 10px; word-break:keep-all; }
+  .hero h1 em { font-style:normal; color:var(--yellow); }
+  .hero p { margin:12px 0 0; font-size:15px; font-weight:600; color:rgba(240,237,230,.88); line-height:1.55; word-break:keep-all; }
+
+  .sheet { background:var(--cream); border-radius:30px 30px 0 0; margin:-34px auto 0; max-width:520px; min-height:62vh; padding:22px 18px calc(30px + env(safe-area-inset-bottom)); }
+  h2 { font-size:18px; font-weight:900; margin:34px 4px 12px; color:var(--navy); }
+  h2:first-child { margin-top:4px; }
+  .f { display:block; margin:0 0 14px; }
+  .f > span { display:block; font-size:14px; font-weight:700; margin:0 4px 6px; }
+  .f > span i { font-style:normal; font-weight:600; color:var(--muted); margin-left:4px; }
+  .in { width:100%; min-height:50px; border:0; border-radius:16px; padding:13px 16px; background:#fff; appearance:none; -webkit-appearance:none; }
+  select.in { background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23626877' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 16px center; padding-right:34px; }
+  textarea.in { min-height:84px; resize:vertical; display:block; }
+  .in::placeholder { color:#8b8880; }
+  .in.bad, .seg.bad, .agree.bad { box-shadow:0 0 0 2px var(--bad); }
+  .two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0 10px; }
+
+  .pet { background:#e6e1d6; border-radius:22px; padding:16px 14px 4px; margin-bottom:10px; }
+  .pet-h { display:flex; align-items:center; justify-content:space-between; margin:0 4px 10px; min-height:32px; font-weight:900; }
+  .pet-h button { border:0; background:none; font-size:14px; font-weight:700; color:var(--bad); padding:8px; cursor:pointer; }
+  .seg { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:4px; background:#fff; border-radius:16px; padding:4px; }
+  .seg button { border:0; background:none; border-radius:12px; min-height:42px; padding:0 4px; font-size:15px; font-weight:700; color:#4b5260; cursor:pointer; white-space:nowrap; }
+  .seg button[aria-pressed=true] { background:var(--navy); color:#fff; }
+  .add { width:100%; border:2px dashed #b9b2a2; background:none; border-radius:18px; min-height:50px; font-weight:800; color:var(--navy); cursor:pointer; }
+
+  .nights { background:#fff4c2; color:#4a3b00; border-radius:14px; padding:12px 14px; font-weight:800; margin:0 0 14px; }
+  .chk { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin-bottom:14px; }
+  .chk label, .agree { display:flex; align-items:center; gap:10px; background:#fff; border-radius:16px; min-height:50px; padding:10px 14px; font-weight:700; font-size:15px; cursor:pointer; }
+  input[type=checkbox] { width:22px; height:22px; accent-color:var(--navy); flex:none; margin:0; }
+  .priv { background:#fff; border-radius:16px; padding:14px 16px; font-size:14px; line-height:1.6; color:#414857; margin-bottom:8px; }
+  .priv b { color:var(--ink); }
+  .hp { position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden; }
+
+  .save { width:100%; margin-top:22px; border:0; border-radius:999px; background:var(--yellow); color:var(--navy); font-weight:900; font-size:19px; padding:17px; cursor:pointer; box-shadow:0 8px 0 -2px #d8ae00; }
+  .save:active { transform:translateY(4px); box-shadow:0 4px 0 -2px #d8ae00; }
+  .save:disabled { opacity:.55; pointer-events:none; }
+  .err { margin-top:16px; background:#fde8e6; color:var(--bad); font-weight:700; border-radius:16px; padding:13px 15px; font-size:15px; }
+  .note { margin:20px 6px 0; font-size:14px; color:#5f594e; line-height:1.6; word-break:keep-all; }
+  .done { background:var(--navy); color:var(--cream); border-radius:24px; padding:24px 20px; }
+  .done i { width:46px; height:46px; border-radius:50%; background:var(--yellow); color:var(--navy); display:grid; place-items:center; font-style:normal; font-size:24px; font-weight:900; }
+  .done h2 { color:#fff; font-size:22px; margin:14px 0 8px; }
+  .done p { margin:0 0 6px; line-height:1.6; font-size:15px; word-break:keep-all; }
+</style>
+</head>
+<body>
+<header class="hero">
+  <img class="logo" src="logo.png" alt="댕겨올개">
+  <h1><em>호텔링</em> 신청</h1>
+  <p>처음 오시는 보호자님, 아이 정보와 맡기실 날짜를 적어 주세요. 확인 후 연락드리면 예약이 확정돼요.</p>
+</header>
+
+<main class="sheet">
+  <form id="form" novalidate>
+    <h2>언제 맡기시나요?</h2>
+    <div class="two">
+      <label class="f"><span>맡기는 날</span><input class="in" type="date" id="ci" required></label>
+      <label class="f"><span>희망 시간<i>선택</i></span><select class="in" id="ct"></select></label>
+      <label class="f"><span>데려가는 날</span><input class="in" type="date" id="co" required></label>
+      <label class="f"><span>희망 시간<i>선택</i></span><select class="in" id="ot"></select></label>
+    </div>
+    <p class="nights hidden" id="nights" aria-live="polite"></p>
+    <div class="chk">
+      <label><input type="checkbox" id="pickup">픽업 원해요</label>
+      <label><input type="checkbox" id="drop">드랍 원해요</label>
+    </div>
+
+    <h2>강아지</h2>
+    <div id="pets"></div>
+    <button type="button" class="add" id="addpet">+ 아이 추가</button>
+
+    <h2>보호자</h2>
+    <label class="f"><span>이름</span><input class="in" id="owner" autocomplete="name" maxlength="30" required></label>
+    <label class="f"><span>전화번호</span><input class="in" id="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="010-1234-5678" required></label>
+    <label class="f"><span>주소<i>선택 · 픽업이나 드랍을 원하시면 꼭</i></span><input class="in" id="addr" autocomplete="street-address" maxlength="150"></label>
+    <label class="f"><span>어떻게 알고 오셨나요?<i>선택</i></span><select class="in" id="src">
+      <option value="">골라 주세요</option><option>네이버 검색</option><option>인스타그램</option><option>지인 소개</option><option>차량 보고</option><option>집 근처</option><option>기타</option></select></label>
+
+    <h2>아이에 대해 알려 주세요</h2>
+    <label class="f"><span>건강 · 특이 사항<i>선택</i></span><textarea class="in" id="health" maxlength="1000" placeholder="먹는 약, 알레르기, 수술한 적 등"></textarea></label>
+    <label class="f"><span>행동 특이 사항<i>선택</i></span><textarea class="in" id="behavior" maxlength="1000" placeholder="입질, 짖음, 분리불안, 다른 강아지와의 사이 등"></textarea></label>
+    <label class="f"><span>부탁하실 말씀<i>선택</i></span><textarea class="in" id="req" maxlength="1000" placeholder="밥 시간과 양, 산책 등"></textarea></label>
+
+    <h2>예방접종</h2>
+    <div class="chk" id="vax"></div>
+    <label class="f"><span>접종한 병원 · 시기<i>선택</i></span><input class="in" id="hosp" maxlength="100" placeholder="예: 행복동물병원, 2026년 10월"></label>
+
+    <h2>개인정보 동의</h2>
+    <div class="priv"><b>모으는 정보</b> 보호자 이름, 전화번호, 주소, 아이 정보<br><b>쓰는 곳</b> 호텔링 상담과 예약, 아이 돌봄, 픽업·드랍<br><b>보관 기간</b> 마지막 이용일부터 3년 (지워 달라고 하시면 바로 지워요)<br>동의하지 않으실 수 있지만, 그러면 온라인 신청은 어려워요.</div>
+    <label class="agree" id="agree-l"><input type="checkbox" id="agree">개인정보 수집·이용에 동의해요</label>
+
+    <div class="hp" aria-hidden="true"><label>비워 두세요<input id="website" tabindex="-1" autocomplete="off"></label></div>
+    <div id="err" class="err hidden" role="alert"></div>
+    <button class="save" id="save">신청 보내기</button>
+    <p class="note">신청만으로 예약이 확정되지는 않아요. 자리를 확인하고 댕겨올개에서 연락드려요.</p>
+  </form>
+  <section id="done" class="hidden" tabindex="-1"></section>
+</main>
+
+<script type="module">
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const DOW = "일월화수목금토";
+const addDays = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const md = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8)}일(${DOW[new Date(d + "T00:00:00Z").getUTCDay()]})`;
+const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const fmtPhone = (s) => { const d = String(s).replace(/\D/g, "").slice(0, 11); return d.length < 4 ? d : d.length < 8 ? `${d.slice(0, 3)}-${d.slice(3)}` : `${d.slice(0, 3)}-${d.slice(3, d.length - 4)}-${d.slice(-4)}`; };
+// "4.5", "4,5", "4.5키로", "약 5kg" 모두 받음
+const kgOf = (s) => { const m = String(s ?? "").normalize("NFKC").replace(/(\d)\s*[.,·]\s*(?=\d)/g, "$1.").match(/\d+(?:\.\d+)?/g); const v = m?.length === 1 ? Number(m[0]) : NaN; return v >= 0.3 && v <= 90 ? v : null; };
+const VAX = [["combo", "종합접종"], ["corona", "코로나장염"], ["kennel", "켄넬코프"], ["rabies", "광견병"], ["flu", "인플루엔자"], ["antibody", "항체검사"]];
+
+/* ---------- 날짜 ---------- */
+const times = Array.from({ length: 34 }, (_, i) => { const h = 6 + (i >> 1), v = `${String(h).padStart(2, "0")}:${i % 2 ? "30" : "00"}`; return `<option value="${v}">${h < 12 ? "오전" : "오후"} ${h % 12 || 12}시${i % 2 ? " 30분" : ""}</option>`; }).join("");
+$("#ct").innerHTML = $("#ot").innerHTML = `<option value="">미정</option>${times}`;
+const ci = $("#ci"), co = $("#co");
+ci.min = today; ci.max = addDays(today, 365); co.min = addDays(today, 1);
+function drawNights() {
+  const ok = ci.value && co.value && co.value > ci.value;
+  $("#nights").classList.toggle("hidden", !ok);
+  if (ok) { const n = Math.round((new Date(co.value) - new Date(ci.value)) / 864e5); $("#nights").textContent = `${md(ci.value)} ~ ${md(co.value)} · ${n}박 ${n + 1}일`; }
+}
+ci.addEventListener("change", () => { if (ci.value) { co.min = addDays(ci.value, 1); if (co.value && co.value <= ci.value) co.value = co.min; } drawNights(); });
+co.addEventListener("change", drawNights);
+for (const d of [ci, co]) d.addEventListener("click", () => { try { d.showPicker?.(); } catch { /* 지원 안 하는 브라우저 */ } });
+
+/* ---------- 강아지 ---------- */
+const pets = [{}];
+const seg = (k, label, opts, v) => `<div class="f"><span>${label}<i>선택</i></span><div class="seg" role="group" aria-label="${label}">${opts.map(([x, n]) => `<button type="button" data-seg="${k}" data-v="${x}" aria-pressed="${v === x}">${n}</button>`).join("")}</div></div>`;
+function drawPets() {
+  $("#pets").innerHTML = pets.map((p, i) => `<div class="pet" data-i="${i}">
+    <div class="pet-h"><span>${pets.length > 1 ? `${i + 1}번째 아이` : "아이 정보"}</span>${pets.length > 1 ? `<button type="button" data-rm>빼기</button>` : ""}</div>
+    <div class="two">
+      <label class="f"><span>이름</span><input class="in" data-f="name" maxlength="20" value="${esc(p.name)}"></label>
+      <label class="f"><span>견종</span><input class="in" data-f="breed" maxlength="30" placeholder="예: 말티푸" value="${esc(p.breed)}"></label>
+      <label class="f"><span>몸무게 (kg)</span><input class="in" data-f="weight" inputmode="decimal" maxlength="10" placeholder="예: 4.5" value="${esc(p.weight)}"></label>
+      <label class="f"><span>나이<i>선택</i></span><input class="in" data-f="age" maxlength="20" placeholder="예: 3살" value="${esc(p.age)}"></label>
+      ${seg("sex", "성별", [["M", "남아"], ["F", "여아"]], p.sex)}
+      ${seg("neutered", "중성화", [["yes", "했어요"], ["no", "안 했어요"]], p.neutered)}
+    </div></div>`).join("");
+  $("#addpet").classList.toggle("hidden", pets.length >= 6);
+  $$(".pet").forEach((el) => {
+    const p = pets[+el.dataset.i];
+    $$("[data-f]", el).forEach((x) => x.addEventListener("input", () => { p[x.dataset.f] = x.value; }));
+    $$("[data-seg]", el).forEach((x) => x.addEventListener("click", () => {
+      const k = x.dataset.seg; p[k] = p[k] === x.dataset.v ? undefined : x.dataset.v;
+      $$(`[data-seg="${k}"]`, el).forEach((y) => y.setAttribute("aria-pressed", String(y.dataset.v === p[k])));
+    }));
+    $("[data-rm]", el)?.addEventListener("click", () => { pets.splice(+el.dataset.i, 1); drawPets(); });
+  });
+}
+drawPets();
+$("#addpet").addEventListener("click", () => { pets.push({}); drawPets(); $(".pet:last-child [data-f=name]").focus(); });
+
+$("#vax").innerHTML = VAX.map(([k, n]) => `<label><input type="checkbox" data-vax="${k}">${n}</label>`).join("");
+$("#phone").addEventListener("input", (e) => { e.target.value = fmtPhone(e.target.value); });
+$("#form").addEventListener("input", (e) => e.target.closest(".bad")?.classList.remove("bad"));
+$("#form").addEventListener("change", (e) => e.target.closest(".bad")?.classList.remove("bad"));
+
+/* ---------- 보내기 ---------- */
+const showErr = (m) => { const e = $("#err"); e.textContent = m || ""; e.classList.toggle("hidden", !m); };
+function miss(el, m) { showErr(m); el.classList.add("bad"); const f = el.matches("input,select,textarea") ? el : $("input", el); f?.focus({ preventScroll: true }); el.scrollIntoView({ block: "center", behavior: "smooth" }); }
+$("#form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  showErr(""); $$(".bad").forEach((x) => x.classList.remove("bad"));
+  const v = (s) => $(s).value.trim();
+  // 한글 입력 중 바로 눌러도 마지막 글자까지 반영
+  $$(".pet").forEach((el) => $$("[data-f]", el).forEach((x) => { pets[+el.dataset.i][x.dataset.f] = x.value.trim(); }));
+  if (!ci.value) return miss(ci, "맡기는 날을 골라 주세요.");
+  if (ci.value < today) return miss(ci, "맡기는 날이 이미 지났어요. 다시 골라 주세요.");
+  if (!co.value) return miss(co, "데려가는 날을 골라 주세요.");
+  if (co.value <= ci.value) return miss(co, "데려가는 날은 맡기는 날 다음 날부터 고를 수 있어요.");
+  for (const el of $$(".pet")) {
+    const p = pets[+el.dataset.i], at = (k) => $(`[data-f=${k}]`, el), who = p.name || "강아지";
+    if (!p.name) return miss(at("name"), "강아지 이름을 적어 주세요.");
+    if (!p.breed) return miss(at("breed"), `${who} 견종을 적어 주세요.`);
+    if (kgOf(p.weight) === null) return miss(at("weight"), `${who} 몸무게를 숫자로 적어 주세요. (예: 4.5)`);
+  }
+  if (!v("#owner")) return miss($("#owner"), "보호자 이름을 적어 주세요.");
+  if (!/^01\d{8,9}$/.test(v("#phone").replace(/\D/g, ""))) return miss($("#phone"), "전화번호를 정확히 적어 주세요. (예: 010-1234-5678)");
+  if (($("#pickup").checked || $("#drop").checked) && !v("#addr")) return miss($("#addr"), "픽업이나 드랍을 원하시면 주소를 적어 주세요.");
+  if (!$("#agree").checked) return miss($("#agree-l"), "개인정보 수집·이용에 동의해 주세요.");
+
+  const body = {
+    check_in: ci.value, in_time: v("#ct"), check_out: co.value, out_time: v("#ot"), pickup: $("#pickup").checked, drop_off: $("#drop").checked,
+    pets: pets.map((p) => ({ ...p, weight: kgOf(p.weight) })), owner_name: v("#owner"), phone: v("#phone"), address: v("#addr"), visit_source: v("#src"),
+    health: v("#health"), behavior: v("#behavior"), requests: v("#req"), consent: true, website: v("#website"),
+    vaccines: { hospital: v("#hosp"), ...Object.fromEntries($$("[data-vax]").map((x) => [x.dataset.vax, x.checked])) },
+  };
+  const btn = $("#save"); btn.disabled = true; btn.textContent = "보내는 중…";
+  try {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/hotel-apply`, { method: "POST", headers: { "content-type": "application/json", apikey: SUPABASE_ANON_KEY }, body: JSON.stringify(body) })
+      .catch(() => { throw new Error("인터넷 연결을 확인하고 다시 눌러 주세요."); });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || "보내지 못했어요. 잠시 후 다시 눌러 주세요.");
+    $("#form").classList.add("hidden");
+    const d = $("#done"); d.classList.remove("hidden");
+    d.innerHTML = `<div class="done"><i>✓</i><h2>신청을 받았어요</h2><p><b>${esc(pets.map((p) => p.name).join(", "))}</b><br>${md(ci.value)} ~ ${md(co.value)}</p><p>자리를 확인하고 <b>${esc(v("#phone"))}</b> 번호로 연락드릴게요. 연락을 받으시면 예약이 확정돼요.</p></div>
+      <p class="note">내용을 바꾸고 싶으시면 댕겨올개로 말씀해 주세요.</p>`;
+    d.focus({ preventScroll: true }); scrollTo({ top: 0, behavior: "smooth" });
+  } catch (x) { showErr(x.message); btn.disabled = false; btn.textContent = "신청 보내기"; }
+});
+</script>
+</body>
+</html>

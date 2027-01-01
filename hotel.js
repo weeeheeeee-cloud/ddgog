@@ -15,6 +15,7 @@ const hs = {
   highlight: null,   // 강조할 예약 id
   sel: null,         // 캘린더에서 고른 날짜 (밑에 그날 입실·퇴실 요약)
   customers: [], pets: [], bookings: [],
+  requests: [],      // 신규 고객이 링크(stay.html)에서 보낸, 아직 처리 안 한 신청
 };
 
 /* ================= 유틸 ================= */
@@ -82,7 +83,24 @@ const svcOn = (b, k) => (k === "pickup" ? !!b.pickup : k === "drop" ? !!b.drop_o
 const svcText = (b) => SVC.filter(([k]) => svcOn(b, k)).map(([k, ic, n]) => `${ic}${n}${k === "daycare" && b.services?.daycare?.hours ? ` ${b.services.daycare.hours}시간` : ""}`).join(" ");
 
 /* ================= 요금 계산 ================= */
-// K 유치원생: 평일(월~금) 40,000 / 주말(토·일) 50,000, 추가 아이 1박 30,000, 픽업·드랍 편도 5,000
+// 공휴일 (대체공휴일 포함, 우주항공청 월력요항 기준). 이 날짜의 밤은 유치원생도 주말 가격
+// 해마다 다음 해 날짜를 여기에 더해 주세요. 임시공휴일이 생기면 그 날짜도 추가
+export const HOLIDAYS = new Set([
+  "2027-01-01",                                           // 신정
+  "2027-02-06", "2027-02-07", "2027-02-08", "2027-02-09", // 설 연휴 + 대체
+  "2027-03-01",                                           // 삼일절
+  "2027-05-01", "2027-05-03",                             // 노동절 + 대체
+  "2027-05-05",                                           // 어린이날
+  "2027-05-13",                                           // 부처님오신날
+  "2027-06-06",                                           // 현충일 (대체 없음)
+  "2027-07-17", "2027-07-19",                             // 제헌절 + 대체
+  "2027-08-15", "2027-08-16",                             // 광복절 + 대체
+  "2027-09-14", "2027-09-15", "2027-09-16",               // 추석 연휴
+  "2027-10-03", "2027-10-04",                             // 개천절 + 대체
+  "2027-10-09", "2027-10-11",                             // 한글날 + 대체
+  "2027-12-25", "2027-12-27",                             // 성탄절 + 대체
+]);
+// K 유치원생: 평일(월~금) 40,000 / 주말(토·일)·공휴일 50,000, 추가 아이 1박 30,000, 픽업·드랍 편도 5,000
 // H 일반: 1박 62,000 (3박 이상이면 전체 57,000), 추가 아이 1박 40,000, 픽업·드랍 편도 8,000
 // 퇴실일은 숙박에 넣지 않음. 픽업·드랍은 마릿수와 상관없이 한 번
 export function calcFee({ kind, check_in, check_out, label, pickup, drop_off, services = {} }) {
@@ -92,9 +110,10 @@ export function calcFee({ kind, check_in, check_out, label, pickup, drop_off, se
   let base = 0, detail = "";
   if (kind === "K") {
     const wkend = nights.filter((d) => dow(d) === 0 || dow(d) === 6).length;
-    const wk = n - wkend;
-    base = wk * 40000 + wkend * 50000;
-    detail = [wk ? `평일 ${wk}박 × 40,000` : "", wkend ? `주말 ${wkend}박 × 50,000` : ""].filter(Boolean).join(" + ");
+    const hol = nights.filter((d) => dow(d) !== 0 && dow(d) !== 6 && HOLIDAYS.has(d)).length; // 평일에 있는 공휴일
+    const wk = n - wkend - hol;
+    base = wk * 40000 + (wkend + hol) * 50000;
+    detail = [wk ? `평일 ${wk}박 × 40,000` : "", hol ? `공휴일 ${hol}박 × 50,000` : "", wkend ? `주말 ${wkend}박 × 50,000` : ""].filter(Boolean).join(" + ");
   } else {
     const rate = n >= 3 ? 57000 : 62000;
     base = rate * n;
@@ -166,9 +185,9 @@ export function hotelMsg(b) {
   L.push("", `댕겨올개를 믿고 맡겨 주셔서 진심으로 감사드립니다. 🐶💛`, `궁금하신 점은 언제든 편하게 연락 주세요!`);
   return L.join("\n");
 }
-function openMsg(text) {
+function openMsg(text, title = "💬 이용 금액 안내 메시지", sub = "고칠 곳이 있으면 고친 뒤 복사해요") {
   const { ov } = modal(`
-    <div class="rc-head"><div class="grow"><b>💬 이용 금액 안내 메시지</b><small class="muted">고칠 곳이 있으면 고친 뒤 복사해요</small></div>
+    <div class="rc-head"><div class="grow"><b>${title}</b><small class="muted">${sub}</small></div>
       <button class="btn ghost sm" data-close>닫기</button></div>
     <div class="rc-body"><textarea id="msg-t" rows="18" style="width:100%;font:inherit;line-height:1.55;padding:10px;border-radius:12px">${esc(text)}</textarea></div>
     <div class="rc-foot"><button class="btn ghost sm" data-close>닫기</button><button class="btn primary sm" id="msg-copy">📋 복사하기</button></div>`);
@@ -181,13 +200,16 @@ function openMsg(text) {
 
 /* ================= 데이터 ================= */
 async function load() {
-  const [c, p, b] = await Promise.all([
+  const [c, p, b, r] = await Promise.all([
     C.sb.from("hotel_customers").select("*").order("created_at", { ascending: false }),
     C.sb.from("hotel_pets").select("*").order("sort"),
     C.sb.from("hotel_bookings").select("*").order("check_in"),
+    C.sb.from("hotel_requests").select("*").eq("status", "new").order("created_at"),
   ]);
   if (c.error || p.error || b.error) throw c.error || p.error || b.error;
   hs.customers = c.data || []; hs.pets = p.data || []; hs.bookings = b.data || [];
+  if (r.error) console.error(r.error); // 신청 목록을 못 불러와도 캘린더는 그대로 보여 줌
+  hs.requests = r.data || [];
 }
 const petsOf = (cid) => hs.pets.filter((p) => p.customer_id === cid);
 const custById = (id) => hs.customers.find((c) => c.id === id);
@@ -640,6 +662,101 @@ function openCustomerForm(cust, preset = {}) {
   });
 }
 
+/* ================= 신규 고객이 직접 보낸 신청 ================= */
+// 보호자가 stay.html 에서 적으면 hotel_requests 에 쌓임 → 여기서 확정하면 고객·강아지·예약이 한 번에 등록됨
+const APPLY_TEXT = () => `[댕겨올개] 호텔링 신청 링크예요 🏨\n아이 정보와 맡기실 날짜를 적어 주시면, 자리를 확인하고 연락드릴게요.\n${location.origin}${location.pathname.replace(/[^/]*$/, "")}stay.html`;
+const reqNames = (r) => (r.pets || []).map((p) => p.name).join("/");
+const phoneMatches = (r) => hs.customers.filter((c) => c.phone && digits(c.phone).includes(digits(r.phone)));
+function requestBox() {
+  const l = hs.requests;
+  return `<div class="ho-head"><b>${l.length ? `🏨 새 신청 ${l.length}건` : ""}</b><button class="btn ghost sm" data-applylink>🔗 신규 고객 신청 링크</button></div>
+    ${l.map((r) => `<button class="ho-bk" data-req="${r.id}"><span class="grow"><b>${esc(reqNames(r))}</b> <em class="ho-todo">확인 필요</em> <small class="muted">${esc(r.owner_name)} ${esc(r.phone)}</small>
+      <br><small class="muted">${md(r.check_in)}${r.in_time ? ` ${r.in_time}` : ""} → ${md(r.check_out)}${r.out_time ? ` ${r.out_time}` : ""}${r.pickup ? " · 🚗픽업" : ""}${r.drop_off ? " · 🏠드랍" : ""}</small></span></button>`).join("")}`;
+}
+function openRequest(r) {
+  if (!r) return;
+  const row = (k, val) => (val ? `<div class="ho-kv"><span>${k}</span><b>${esc(val)}</b></div>` : "");
+  const same = phoneMatches(r), v = r.vaccines || {};
+  const nights = nightsOf(r.check_in, r.check_out);
+  const busy = Math.max(0, ...nights.map((d) => dayInfo(d).night));
+  const { ov, close } = modal(`
+    <div class="rc-head"><div class="grow"><b class="ho-title">🏨 ${esc(reqNames(r))}</b><small class="muted">보호자가 직접 적은 신청</small></div><button class="btn ghost sm" data-close>닫기</button></div>
+    <div class="rc-body">
+      <section><h3>일정</h3>
+        ${row("입실", `${md(r.check_in)} ${r.in_time || "시간 미정"}`)}${row("퇴실", `${md(r.check_out)} ${r.out_time || "시간 미정"}`)}${row("숙박", `${nights.length}박`)}
+        ${row("픽드랍", [r.pickup ? "픽업" : "", r.drop_off ? "드랍" : ""].filter(Boolean).join(" · "))}
+        ${row("그 기간", busy ? `이미 하룻밤 최대 ${busy}마리 예약` : "다른 예약 없음")}</section>
+      <section><h3>강아지</h3>${r.pets.map((p) => row(p.name, [p.breed, p.sex === "M" ? "남아" : p.sex === "F" ? "여아" : "", p.neutered === "yes" ? "중성화 완료" : p.neutered === "no" ? "중성화 안 함" : "", p.age, p.weight ? `${p.weight}kg` : ""].filter(Boolean).join(" · "))).join("")}</section>
+      <section><h3>보호자</h3>${row("이름", r.owner_name)}<div class="ho-kv"><span>전화</span><b><a href="tel:${digits(r.phone)}">${esc(r.phone)}</a></b></div>${row("주소", r.address)}${row("방문 경로", r.visit_source)}</section>
+      ${r.health || r.behavior || r.requests ? `<section><h3>상담 내용</h3>${row("건강·특이", r.health)}${row("행동 특이", r.behavior)}${row("요청 사항", r.requests)}</section>` : ""}
+      <section><h3>예방접종</h3>${row("접종", VAX.filter(([k]) => v[k]).map(([, n]) => n).join(", ") || "표시한 것 없음")}${row("병원·시기", v.hospital)}</section>
+      ${same.length ? `<section><h3>같은 전화번호 고객이 있어요</h3><label class="ho-line">어디에 넣을까요?<select id="rq-c">${same.map((c) => `<option value="${c.id}">기존 고객: ${esc(custShow(c))} ${esc(c.owner_name || "")}</option>`).join("")}<option value="">새 고객으로 등록</option></select></label></section>` : ""}
+    </div>
+    <div class="rc-foot"><button class="btn ghost sm danger" id="rq-no">받지 않기</button><span class="grow"></span><button class="btn ghost sm" data-close>나중에</button><button class="btn primary sm" id="rq-ok">예약 확정</button></div>`, "wide");
+  // 두 사람이 동시에 눌러도 한 번만 처리되게, 아직 '새 신청'일 때만 내 것으로 바꿈
+  const claim = async (status) => {
+    const { data, error } = await C.sb.from("hotel_requests").update({ status, handled_at: new Date().toISOString() }).eq("id", r.id).eq("status", "new").select("id");
+    if (error) throw error;
+    return data.length > 0;
+  };
+  const gone = async () => { close(); toast("다른 선생님이 이미 처리했어요"); await refresh(); };
+  $("#rq-no", ov).addEventListener("click", async () => {
+    if (!await uiConfirm(`${reqNames(r)} 신청을 받지 않을까요?\n목록에서 빠져요. 보호자에게는 따로 연락해 주세요.`)) return;
+    try { if (!await claim("declined")) return gone(); close(); toast("신청을 목록에서 뺐어요"); await refresh(); }
+    catch (e) { console.error(e); toast("처리하지 못했어요"); }
+  });
+  $("#rq-ok", ov).addEventListener("click", async () => {
+    const btn = $("#rq-ok", ov); btn.disabled = true; btn.textContent = "등록 중…";
+    let claimed = false, newCust = null, bookingId = null;
+    const addedPets = [];
+    const must = ({ data, error }) => { if (error) throw error; return data; };
+    try {
+      claimed = await claim("done");
+      if (!claimed) return gone();
+      const old = custById($("#rq-c", ov)?.value || "");
+      let cust = old;
+      if (!old) {
+        cust = must(await C.sb.from("hotel_customers").insert({
+          kind: "H", owner_name: r.owner_name, phone: r.phone, address: r.address, visit_source: r.visit_source, consult_date: kstDay(r.created_at),
+          health: r.health, behavior: r.behavior, requests: r.requests, vaccines: v, notes: "보호자가 온라인으로 직접 신청",
+        }).select().single());
+        newCust = cust.id;
+      }
+      // 기존 고객이면 이름이 같은 아이는 그대로 쓰고, 처음 보는 아이만 더함
+      const have = old ? petsOf(old.id) : [], names = [];
+      for (const [i, p] of r.pets.entries()) {
+        const hit = have.find((x) => nkey(x.name) === nkey(p.name));
+        if (hit) { names.push(hit.name); continue; }
+        const np = must(await C.sb.from("hotel_pets").insert({ customer_id: cust.id, name: p.name, breed: p.breed, sex: p.sex, neutered: p.neutered, age: p.age, weight: p.weight, sort: have.length + i }).select("id").single());
+        addedPets.push(np.id); names.push(p.name);
+      }
+      const b = { customer_id: cust.id, kind: cust.kind, label: names.join("/"), check_in: r.check_in, in_time: r.in_time, check_out: r.check_out, out_time: r.out_time,
+        pickup: r.pickup, drop_off: r.drop_off, status: "booked", services: {}, prepaid: false, manual: {}, extra_cost: 0, discount: 0,
+        // 기존 고객의 상담 내용은 덮어쓰지 않고, 이번에 적은 말을 예약 메모에 남김
+        notes: (old ? [r.health && `건강: ${r.health}`, r.behavior && `행동: ${r.behavior}`, r.requests && `요청: ${r.requests}`].filter(Boolean).join("\n") : r.requests) || null };
+      b.calc = calcFee(b); b.total = settle(b.calc).total;
+      bookingId = must(await C.sb.from("hotel_bookings").insert(b).select("id").single()).id;
+      const link = await C.sb.from("hotel_requests").update({ customer_id: cust.id, booking_id: bookingId }).eq("id", r.id);
+      if (link.error) console.error(link.error);
+    } catch (e) {
+      // 중간에 실패하면 등록하던 것을 지우고 신청을 다시 '새 신청'으로 돌려놓음
+      console.error(e);
+      if (newCust) await C.sb.from("hotel_customers").delete().eq("id", newCust);
+      else if (addedPets.length) await C.sb.from("hotel_pets").delete().in("id", addedPets);
+      if (claimed) await C.sb.from("hotel_requests").update({ status: "new", handled_at: null }).eq("id", r.id);
+      toast("등록하지 못했어요. 다시 눌러 주세요", 4000);
+      btn.disabled = false; btn.textContent = "예약 확정";
+      return;
+    }
+    close(); toast("고객과 예약을 등록했어요. 금액을 확인해 주세요", 4000);
+    hs.month = r.check_in.slice(0, 7); hs.sel = r.check_in; hs.highlight = bookingId;
+    if (hs.cal === "week") hs.week = addDays(r.check_in, -dow(r.check_in));
+    await refresh();
+    openBooking(hs.bookings.find((x) => x.id === bookingId));
+  });
+}
+const kstDay = (ts) => new Date(Date.parse(ts) + 9 * 3600e3).toISOString().slice(0, 10);
+
 /* ================= 일정 캘린더 ================= */
 function staysOn(d) { return hs.bookings.filter((b) => active(b) && b.check_in <= d && d <= b.check_out); }
 function todayStats() {
@@ -771,6 +888,7 @@ function drawCalendar() {
     if (!inView(hs.sel)) hs.sel = inView(t) ? t : hs.cal === "week" ? hs.week : `${hs.month}-01`;
   }
   main.innerHTML = `
+    ${requestBox()}
     <div class="ho-stats">
       <button data-st="in"><small>오늘 입실</small><b>${st.in.length}</b></button>
       <button data-st="stay"><small>지금 투숙 중</small><b>${st.stay.length}</b></button>
@@ -847,6 +965,8 @@ function drawCalendar() {
     else { const d = new Date(Date.UTC(y, m - 1 + k, 1)); hs.month = d.toISOString().slice(0, 7); }
     hs.highlight = null; hs.sel = null; drawCalendar();
   }));
+  $$("[data-req]", main).forEach((b) => b.addEventListener("click", () => openRequest(hs.requests.find((r) => r.id === b.dataset.req))));
+  $("[data-applylink]", main)?.addEventListener("click", () => openMsg(APPLY_TEXT(), "🔗 신규 고객 신청 링크", "카톡으로 보내 주세요. 보호자가 적으면 여기 ‘새 신청’으로 들어와요"));
   $(".ho-pay", main)?.addEventListener("toggle", (e) => { hs.payOpen = e.target.open; });
   $$("[data-st]", main).forEach((b) => b.addEventListener("click", () => openStatList(b.dataset.st, st[b.dataset.st])));
   $$("[data-bk]", main).forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openBooking(hs.bookings.find((x) => x.id === b.dataset.bk)); }));
